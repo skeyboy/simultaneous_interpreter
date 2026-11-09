@@ -92,6 +92,8 @@ AssetWebView 负责本地 HTTP 页面加载、WebView2 传输和文档生命周�
 
 Windows 从共享盘开发需先执行 tool/prepare_windows_debug.ps1，再打开 windows-local.code-workspace，避免共享盘符号链接和长路径限制。准备脚本只增量复制，不清理已删除文件；重构后本地旧 windows_service.dart 已移除，其他历史副本请核对过期文件。
 
+也可执行 tool/run_windows.ps1，统一完成本地准备和 flutter run，避免从共享工程误用当前文件的运行入口。默认目录 C:\si；准备脚本会拒绝网络盘目标。VSCode 本地 workspace 的 F5 仍使用同一准备脚本，CMake 源目录使用 workspaceFolder 相对配置，避免残留 X: / Y: 机器路径。
+
 ```powershell
 flutter pub get
 dart run tool/generate.dart

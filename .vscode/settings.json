@@ -1,3 +1,3 @@
 {
-    "cmake.sourceDirectory": "Y:/pnuts_workspace/simultaneous_interpreter/apps/desktop/windows"
+    "cmake.sourceDirectory": "${workspaceFolder}/apps/desktop/windows"
 }

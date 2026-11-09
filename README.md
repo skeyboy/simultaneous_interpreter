@@ -8,6 +8,8 @@ Windows Flutter 模块化工程骨架，包含本地 Asset Web 页面与双向�
 
 需要 Flutter 3.41.4 / Dart 3.11.1 或兼容 SDK，Visual Studio 的「使用 C++ 的桌面开发」组件、Windows SDK、NuGet CLI（加入 PATH），以及 Microsoft Edge WebView2 Runtime。
 
+如果工程位于 X: / Y: / UNC 共享盘，请先执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\run_windows.ps1`，在 C:\si 本地副本启动。下面的 Flutter 命令应在本地磁盘执行。
+
 在项目根目录执行：
 
 ```sh
@@ -57,7 +59,15 @@ Windows CI 配置位于 `.github/workflows/windows.yml`，执行生成、分析�
 
 ## VSCode Windows 调试（共享盘工程）
 
-`ERROR_INVALID_FUNCTION` 出现在插件符号链接创建阶段：Y: / mac UNC 共享目录不支持 Flutter 所需的链接。`flutter pub outdated` 只是依赖更新提示，与启动失败无关。开启开发者模式不能让共享文件系统获得链接能力。
+`ERROR_INVALID_FUNCTION` 出现在插件符号链接创建阶段：X: / Y: / mac UNC 共享目录不支持 Flutter 所需的链接。`flutter pub outdated` 只是依赖更新提示，与启动失败无关。开启开发者模式不能让共享文件系统获得链接能力。
+
+从共享目录一条命令准备并启动本地应用：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\run_windows.ps1
+```
+
+该入口先同步至 C:\si 并在那里安装依赖，再从 C:\si\apps\desktop 执行 flutter run。若需跳过开发页，可加 -SkipDevPage。同步可能覆盖本地同名源码，先回写或备份本地改动。VSCode 的当前文件“Run/Debug”可能仍使用共享目录；调试时应打开 windows-local.code-workspace 并选择“译员同传 Windows（本地调试）”。
 
 本项目提供 `.vscode/launch.json`、`tasks.json` 和 `tool/prepare_windows_debug.ps1`：
 

@@ -11,7 +11,7 @@ cd apps/desktop
 flutter run -d windows
 ```
 
-Windows 共享盘请使用根目录的 tool/prepare_windows_debug.ps1 和 windows-local.code-workspace，勿直接在 Y: 或 UNC 路径创建插件链接。
+Windows 共享盘（X: / Y: / UNC）不能直接创建 Flutter 插件链接。从仓库根目录执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\run_windows.ps1` 可同步并在 C:\si 启动。VSCode 调试请打开 windows-local.code-workspace，再选择“译员同传 Windows（本地调试）”，避免当前文件 Run/Debug 又从共享目录运行。已有本地修改应先回写或备份。
 
 - lib/main.dart → src/bootstrap.dart：初始化及依赖组合。
 - lib/di.dart：宿主服务注册；修改后重新生成 di.config.dart。

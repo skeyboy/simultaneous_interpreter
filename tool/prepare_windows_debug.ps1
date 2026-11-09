@@ -6,6 +6,9 @@ $destinationPath = [IO.Path]::GetFullPath($Destination).TrimEnd('\')
 if ($destinationPath -notmatch '^[A-Za-z]:\\' -or $destinationPath.Length -gt 40) {
     throw 'Use a short local Windows directory, for example C:\si.'
 }
+if ([IO.DriveInfo]::new($destinationPath.Substring(0, 3)).DriveType -eq [IO.DriveType]::Network) {
+    throw 'The destination is a network drive. Use a local directory such as C:\si; Flutter plugin symlinks cannot be created on the share.'
+}
 if (-not (Test-Path (Join-Path $source 'apps/desktop/pubspec.yaml'))) {
     throw 'The source is not the simultaneous_interpreter workspace.'
 }
