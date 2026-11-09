@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'app_logger.dart';
+import 'log_buffer.dart';
 
 class LogViewerPage extends StatefulWidget {
   const LogViewerPage({super.key, required this.logger});
@@ -11,11 +12,10 @@ class LogViewerPage extends StatefulWidget {
 
 class _LogViewerPageState extends State<LogViewerPage> {
   Timer? timer;
-  List<Map<String, Object?>> rows = [];
+  final buffer = LogBuffer();
   String search = '';
   String level = 'all';
   String? failure;
-  int cutoff = 0;
   bool paused = false;
   bool loading = false;
   @override
@@ -31,15 +31,10 @@ class _LogViewerPageState extends State<LogViewerPage> {
     if (loading) return;
     loading = true;
     try {
-      final entries = await widget.logger.read(
-        afterSequence: rows.isEmpty ? 0 : rows.last['sequence'] as int,
-      );
+      final entries = await widget.logger.read(afterSequence: buffer.cursor);
       if (mounted && !paused && (entries.isNotEmpty || failure != null))
         setState(() {
-          final combined = [...rows, ...entries];
-          rows = combined.length > 1000
-              ? combined.sublist(combined.length - 1000)
-              : combined;
+          buffer.append(entries);
           failure = null;
         });
     } catch (error) {
@@ -57,17 +52,7 @@ class _LogViewerPageState extends State<LogViewerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final query = search.toLowerCase();
-    final visible = rows
-        .where(
-          (entry) =>
-              (entry['sequence'] as int? ?? 0) > cutoff &&
-              (level == 'all' || entry['level'] == level) &&
-              entry.values.join(' ').toLowerCase().contains(query),
-        )
-        .toList()
-        .reversed
-        .toList();
+    final visible = buffer.visible(search: search, level: level);
     return Scaffold(
       appBar: AppBar(
         title: const Text('译员同传 · 日志'),
@@ -80,14 +65,7 @@ class _LogViewerPageState extends State<LogViewerPage> {
             child: Text(paused ? '继续' : '暂停'),
           ),
           TextButton(
-            onPressed: () => setState(() {
-              cutoff = rows.fold<int>(
-                cutoff,
-                (max, entry) => (entry['sequence'] as int? ?? 0) > max
-                    ? entry['sequence'] as int
-                    : max,
-              );
-            }),
+            onPressed: () => setState(buffer.clear),
             child: const Text('清空显示'),
           ),
         ],

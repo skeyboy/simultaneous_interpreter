@@ -46,12 +46,16 @@ void main() {
         ..registerCallback('echoBridge', (params) => params);
       addTearDown(registry.dispose);
       WebBridgeSession? session;
+      final delivered = <WebBridgeSession?>[];
       await tester.pumpWidget(
         MaterialApp(
           home: AssetWebView(
             registry: registry,
             errorText: 'load failed',
-            onSessionChanged: (value) => session = value,
+            onSessionChanged: (value) {
+              session = value;
+              delivered.add(value);
+            },
           ),
         ),
       );
@@ -61,6 +65,15 @@ void main() {
       await event('onLoadStop', page);
       expect(session, isNotNull);
       final old = session!.endpoint('echoBridge');
+      await event('onLoadStop', page);
+      expect(identical(session!.endpoint('echoBridge'), old), true);
+      final notifications = delivered.length;
+      registry.registerCallback('temporary', (_) => null);
+      registry.unregister('temporary');
+      await tester.pump();
+      expect(delivered.length, notifications + 1);
+      expect(session!.endpoints.containsKey('temporary'), false);
+      expect(identical(session!.endpoint('echoBridge'), old), true);
       await event('onReceivedHttpError', {
         'request': {...page, 'isForMainFrame': false},
         'errorResponse': {'statusCode': 404},

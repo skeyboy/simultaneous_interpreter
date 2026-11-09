@@ -14,6 +14,9 @@ $app = Start-Process -FilePath $exe -ArgumentList "--tray-smoke-report=`"$report
 $processHandle = $app.Handle # Cache the native handle before the child exits.
 if (-not $app.WaitForExit(30000)) {
     Stop-Process -Id $app.Id -ErrorAction SilentlyContinue
+    Write-Host "Timeout diagnostics: $report.out.log and $report.err.log"
+    if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
+    Get-Content -LiteralPath "$report.err.log" -Tail 15 -ErrorAction SilentlyContinue
     throw 'Tray smoke process did not exit in 30 seconds.'
 }
 $processExit = $app.ExitCode
@@ -29,7 +32,7 @@ if (-not $result.passed -or $processExit -ne 0) { throw 'Tray integration failed
 
 
 if ($VerifyWindowBridge) {
-    $lines = @(Get-Content -LiteralPath "$report.out.log" | Where-Object { $_ -match 'WINDOW_SMOKE_TEST:' })
+    $lines = @(Get-Content -LiteralPath "$report.out.log" | Where-Object { $_ -match 'WINDOW_SMOKE_TEST' })
     $expected = if ($ExpectedBridgeWindows -gt 0) { $ExpectedBridgeWindows } else { $MinimumWindows }
     if ($lines.Count -lt $expected -or @($lines | Where-Object { $_ -notmatch 'passed: true' }).Count -gt 0) {
         $lines | Write-Output

@@ -5,25 +5,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
 import 'desktop_web_runtime.dart';
 
-typedef BridgeEmitter = Future<void> Function(String name, Object? payload);
-
-class WebBridgeEndpointSession {
-  const WebBridgeEndpointSession({required this.client, required this.emit});
-  final BridgeClient client;
-  final BridgeEmitter emit;
-}
-
-/// A snapshot of the current document's named endpoints. Navigation invalidates all.
-class WebBridgeSession {
-  WebBridgeSession(Map<String, WebBridgeEndpointSession> endpoints)
-    : endpoints = Map.unmodifiable(endpoints);
-  final Map<String, WebBridgeEndpointSession> endpoints;
-  WebBridgeEndpointSession endpoint(String handlerName) =>
-      endpoints[handlerName] ??
-      (throw StateError('Endpoint not ready: $handlerName'));
-  BridgeClient get client => endpoint(BridgeRegistry.defaultHandlerName).client;
-  BridgeEmitter get emit => endpoint(BridgeRegistry.defaultHandlerName).emit;
-}
+import 'web_bridge_session.dart';
 
 class AssetWebView extends StatefulWidget {
   const AssetWebView({
@@ -46,14 +28,17 @@ class AssetWebView extends StatefulWidget {
 
 class _AssetWebViewState extends State<AssetWebView> {
   bool failed = false;
-  bool ready = false;
-  int generation = 0;
+  bool get ready => sessions.ready;
+  int notification = 0;
   late BridgeRegistry registry;
   bool ownsRegistry = false;
   StreamSubscription<BridgeRegistration>? subscription;
   InAppWebViewController? controller;
   final attached = <String>{};
-  final sessions = <String, WebBridgeEndpointSession>{};
+  late final sessions = WebBridgeSessions(
+    sendRequest: sendRequest,
+    sendEvent: sendEvent,
+  );
   static void validateName(String name) {
     const reserved = {
       'onLoadResource',
@@ -91,33 +76,28 @@ class _AssetWebViewState extends State<AssetWebView> {
     subscription = registry.changes.listen((change) {
       if (change.added) {
         attach(change.name);
-        if (ready) createSession(change.name);
+        if (ready) sessions.add(change.name);
       } else {
         controller?.removeJavaScriptHandler(handlerName: change.name);
         attached.remove(change.name);
-        sessions.remove(change.name)?.client.dispose();
+        sessions.remove(change.name);
       }
       if (ready) notify();
     });
   }
 
   void notify() {
-    final snapshot = ready && sessions.isNotEmpty
-        ? WebBridgeSession(sessions)
-        : null;
-    // Registry replacement can occur during a parent build.
+    final ticket = ++notification;
+    // Coalesce changes so queued notifications never publish stale snapshots.
     scheduleMicrotask(() {
-      if (mounted) widget.onSessionChanged?.call(snapshot);
+      if (mounted && ticket == notification) {
+        widget.onSessionChanged?.call(sessions.snapshot);
+      }
     });
   }
 
   void reset({bool publish = true}) {
-    ready = false;
-    generation++;
-    for (final endpoint in sessions.values) {
-      endpoint.client.dispose();
-    }
-    sessions.clear();
+    sessions.invalidate();
     if (publish) notify();
   }
 
@@ -132,7 +112,7 @@ class _AssetWebViewState extends State<AssetWebView> {
           if (input['handlerName'] != null && input['handlerName'] != name)
             return registry.dispatch(name, input);
           try {
-            sessions[name]?.client.receive(input);
+            sessions.receive(name, input);
           } on FormatException {
             return registry.dispatch(name, input);
           }
@@ -144,39 +124,22 @@ class _AssetWebViewState extends State<AssetWebView> {
     attached.add(name);
   }
 
-  void createSession(String name) {
-    final target = controller!;
-    final document = generation;
-    late final WebBridgeEndpointSession endpoint;
-    void check() {
-      if (!mounted ||
-          !ready ||
-          generation != document ||
-          !identical(sessions[name], endpoint))
-        throw StateError('Endpoint session closed: $name');
-    }
+  Future<void> sendRequest(String name, Map<String, Object?> message) async {
+    final encoded = jsonEncode({...message, 'handlerName': name});
+    final routed =
+        'window.interpreterBridge.receive(${jsonEncode(name)}, $encoded)';
+    await controller!.evaluateJavascript(
+      source: name == BridgeRegistry.defaultHandlerName
+          ? 'window.interpreterBridge?.receive ? $routed : window.interpreter.receive($encoded);'
+          : '$routed;',
+    );
+  }
 
-    final client = BridgeClient((message) async {
-      check();
-      final encoded = jsonEncode({...message, 'handlerName': name});
-      final routed =
-          'window.interpreterBridge.receive(${jsonEncode(name)}, $encoded)';
-      await target.evaluateJavascript(
-        source: name == BridgeRegistry.defaultHandlerName
-            ? 'window.interpreterBridge?.receive ? $routed : window.interpreter.receive($encoded);'
-            : '$routed;',
-      );
-    });
-    Future<void> emit(String event, Object? payload) async {
-      check();
-      await target.evaluateJavascript(
-        source:
-            'window.dispatchEvent(new CustomEvent("interpreter:event", {detail:${jsonEncode({'version': 1, 'handlerName': name, 'event': event, 'payload': payload})}}));',
-      );
-    }
-
-    endpoint = WebBridgeEndpointSession(client: client, emit: emit);
-    sessions[name] = endpoint;
+  Future<void> sendEvent(String name, String event, Object? payload) async {
+    await controller!.evaluateJavascript(
+      source:
+          'window.dispatchEvent(new CustomEvent("interpreter:event", {detail:${jsonEncode({'version': 1, 'handlerName': name, 'event': event, 'payload': payload})}}));',
+    );
   }
 
   @override
@@ -197,11 +160,8 @@ class _AssetWebViewState extends State<AssetWebView> {
       for (final name in registry.names) {
         attach(name);
       }
-      ready = wasReady;
-      if (ready) {
-        for (final name in registry.names) {
-          createSession(name);
-        }
+      if (wasReady) {
+        sessions.open(registry.names);
         notify();
       }
     }
@@ -211,7 +171,7 @@ class _AssetWebViewState extends State<AssetWebView> {
   void dispose() {
     subscription?.cancel();
     registry.removeNameValidator(validateName);
-    reset(publish: false);
+    sessions.dispose();
     for (final name in attached) {
       controller?.removeJavaScriptHandler(handlerName: name);
     }
@@ -259,12 +219,8 @@ class _AssetWebViewState extends State<AssetWebView> {
           if (mounted && failed) setState(() => failed = false);
         },
         onLoadStop: (controller, url) {
-          if (failed) return;
-          reset(publish: false);
-          ready = true;
-          for (final name in registry.names) {
-            createSession(name);
-          }
+          if (failed || ready) return;
+          sessions.open(registry.names);
           notify();
         },
         onReceivedError: (controller, request, error) {
