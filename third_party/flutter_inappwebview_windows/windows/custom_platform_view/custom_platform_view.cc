@@ -3,6 +3,8 @@
 
 #include <flutter/event_stream_handler_functions.h>
 #include <flutter/method_result_functions.h>
+#include <mutex>
+#include <vector>
 
 #ifdef HAVE_FLUTTER_D3D_TEXTURE
 #include "texture_bridge_gpu.h"
@@ -12,6 +14,18 @@
 
 namespace flutter_inappwebview_plugin
 {
+  // The engine may call the texture callback until async unregistration ends.
+  // Keep callback data separate from the platform-thread-owned capture bridge.
+  struct CustomPlatformView::TextureCallbackState {
+    std::mutex mutex;
+    TextureBridge* bridge = nullptr;
+#ifdef HAVE_FLUTTER_D3D_TEXTURE
+    FlutterDesktopGpuSurfaceDescriptor descriptor = {};
+#else
+    FlutterDesktopPixelBuffer descriptor = {};
+    std::vector<uint8_t> pixels;
+#endif
+  };
   constexpr auto kErrorInvalidArgs = "invalidArguments";
 
   constexpr auto kMethodSetSize = "setSize";
@@ -119,6 +133,7 @@ namespace flutter_inappwebview_plugin
     std::shared_ptr<flutter_inappwebview_plugin::InAppWebView> webView)
     : hwnd_(hwnd), view(std::move(webView)), texture_registrar_(texture_registrar)
   {
+    texture_callback_state_ = std::make_shared<TextureCallbackState>();
 #ifdef HAVE_FLUTTER_D3D_TEXTURE
     texture_bridge_ =
       std::make_unique<TextureBridgeGpu>(graphics_context, view->surface());
@@ -126,25 +141,41 @@ namespace flutter_inappwebview_plugin
     flutter_texture_ =
       std::make_unique<flutter::TextureVariant>(flutter::GpuSurfaceTexture(
         kFlutterDesktopGpuSurfaceTypeDxgiSharedHandle,
-        [bridge = static_cast<TextureBridgeGpu*>(texture_bridge_.get())](
+        [state = texture_callback_state_](
           size_t width,
           size_t height) -> const FlutterDesktopGpuSurfaceDescriptor*
         {
-          return bridge->GetSurfaceDescriptor(width, height);
+          const std::lock_guard<std::mutex> lock(state->mutex);
+          if (!state->bridge) return nullptr;
+          const auto* descriptor = static_cast<TextureBridgeGpu*>(state->bridge)->GetSurfaceDescriptor(width, height);
+          if (!descriptor) return nullptr;
+          state->descriptor = *descriptor;
+          return &state->descriptor;
         }));
 #else
     texture_bridge_ = std::make_unique<TextureBridgeFallback>(
-      graphics_context, webview_->surface());
+      graphics_context, view->surface());
 
     flutter_texture_ =
       std::make_unique<flutter::TextureVariant>(flutter::PixelBufferTexture(
-        [bridge = static_cast<TextureBridgeFallback*>(texture_bridge_.get())](
+        [state = texture_callback_state_](
           size_t width, size_t height) -> const FlutterDesktopPixelBuffer*
         {
-          return bridge->CopyPixelBuffer(width, height);
+          const std::lock_guard<std::mutex> lock(state->mutex);
+          if (!state->bridge) return nullptr;
+          const auto* buffer = static_cast<TextureBridgeFallback*>(state->bridge)->CopyPixelBuffer(width, height);
+          if (!buffer) return nullptr;
+          state->pixels.assign(buffer->buffer, buffer->buffer + buffer->width * buffer->height * 4);
+          state->descriptor = *buffer;
+          state->descriptor.buffer = state->pixels.data();
+          state->descriptor.release_callback = nullptr;
+          state->descriptor.release_context = nullptr;
+          if (buffer->release_callback) buffer->release_callback(buffer->release_context);
+          return &state->descriptor;
         }));
 #endif
 
+    texture_callback_state_->bridge = texture_bridge_.get();
     texture_id_ = texture_registrar->RegisterTexture(flutter_texture_.get());
     texture_bridge_->SetOnFrameAvailable(
       [this]() { texture_registrar_->MarkTextureFrameAvailable(texture_id_); });
@@ -199,8 +230,18 @@ namespace flutter_inappwebview_plugin
   CustomPlatformView::~CustomPlatformView()
   {
     debugLog("dealloc CustomPlatformView");
+    view->onSurfaceSizeChanged(nullptr);
+    view->onCursorChanged(nullptr);
+    {
+      const std::lock_guard<std::mutex> lock(texture_callback_state_->mutex);
+      texture_callback_state_->bridge = nullptr;
+    }
+    // Stop capture on its owning platform thread, before releasing this object.
+    texture_bridge_->Stop();
+    texture_bridge_->SetOnFrameAvailable(nullptr);
     event_sink_ = nullptr;
-    texture_registrar_->UnregisterTexture(texture_id_, nullptr);
+    auto texture = std::shared_ptr<flutter::TextureVariant>(std::move(flutter_texture_));
+    texture_registrar_->UnregisterTexture(texture_id_, [texture]() {});
   }
 
   void CustomPlatformView::RegisterEventHandlers()

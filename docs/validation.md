@@ -60,3 +60,18 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tool/test_windows_tray.p
 
 本轮未测量 CPU/内存性能指标，改进结论限于减少空轮询重建、缓存搜索文本和更明确的组件边界。跨机器安装、实际托盘菜单和 Explorer 重启仍需人工验收。
 
+## 多窗口关闭与共享盘启动修复（2026-11-09）
+
+根因分析及归因限制见 [关闭排查](window-close-investigation.md)。修复纹理异步注销、迟到桥接响应和宿主 OnDestroy 重入的生命周期缺陷；没有获取到本次用户异常的 crash dump，不把代码缺陷分析等同于已重现该次崩溃。
+
+- 统一检查通过：32 项测试、静态分析和 JS 检查。
+- 最终 pending RPC 回归连续三次通过，每次同时关闭两窗、立即重建，四轮共 8 个子 engine；总计 24 个子 engine，三次进程退出码均为 0。
+- 报告前缀位于 C:\si-opt-1109\apps\desktop\build：lifecycle-smoke-87d1e01eb44f4e2ab1ad4fbec68476b9、lifecycle-smoke-b5ad78208b9e4aa8aa3c01a83c06c85b、lifecycle-smoke-3f1153098c48436aafa6bc84e6b8d783；各有 .out.log / .err.log。
+- C:\si 本地插件符号链接创建通过，清理旧构建缓存后普通 Debug 构建通过，未使用 smoke 参数。
+- run_windows.ps1、prepare_windows_debug.ps1、test_windows_lifecycle.ps1 通过 PowerShell 解析；准备脚本对 X:\si-test 的网络目标在复制前拒绝。
+- 同步前的 C:\si 源码已保存到 C:\si-before-sync-20261109-180532，源端 Git 不包含本地构建缓存。
+- 最终 Windows ARM64 Release 构建通过，未启用 smoke 编译参数；Debug 控制入口不编入 Release。
+- 原有三窗口/日志/handler/托盘综合回归通过，退出码 0。报告：C:\si-opt-1109\apps\desktop\build\tray-smoke-b105e72454994b4ca7c98e532132e5cd.json，所有原生状态断言为 true，两个业务窗口的 JS 报告均通过。
+
+GPU 路径已实际构建和运行；保留的旧 pixel-buffer 路径未实机测试。初始未修复代码的一次 8 窗串行关闭回归也曾通过，说明测试未建立稳定的旧版崩溃重现；后续若仍断连，需要结合完整 stdout/stderr 与异常模块/退出码继续归因。
+

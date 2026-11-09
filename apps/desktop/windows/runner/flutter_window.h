@@ -31,6 +31,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<TrayIcon> tray_;
   bool backgrounded_ = false;
   bool closing_ = false;
+  bool destroying_ = false;
   void PrepareClose();
   void HideToTray();
   void RestoreFromTray();

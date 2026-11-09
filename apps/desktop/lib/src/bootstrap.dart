@@ -1,4 +1,5 @@
 import 'dev/log_smoke_test.dart';
+import 'dev/window_lifecycle_smoke_test.dart';
 import 'dart:ui';
 import 'package:interpreter_logging/interpreter_logging.dart';
 import 'platform/windows/native_log_transport.dart';
@@ -82,4 +83,5 @@ Future<void> bootstrap() async {
     ),
   );
   await runLogSmokeTest(logger, windows, context);
+  await runWindowLifecycleSmokeTest(windows, logger, context);
 }

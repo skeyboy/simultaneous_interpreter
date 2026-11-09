@@ -92,5 +92,12 @@ BridgeRegistry createWorkspaceRegistry({
   registerLogHandlers(log, logs);
   registry.register('logBridge', log);
   registry.registerCallback('echoBridge', (params) => params);
+  if (const bool.fromEnvironment('WINDOW_LIFECYCLE_SMOKE_TEST')) {
+    registry.registerCallback('runtimeBridge', (params) async {
+      logs.info('lifecycle-request-pending', source: 'smoke', data: params);
+      await Future<void>.delayed(const Duration(seconds: 30));
+      return params;
+    });
+  }
   return registry;
 }

@@ -10,6 +10,27 @@ void FlutterWindow::ConfigureWindowChannel() {
       flutter_controller_->engine()->messenger(), "interpreter/windows",
       &flutter::StandardMethodCodec::GetInstance());
   window_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+#ifndef NDEBUG
+    if (call.method_name() == "debug.exitApplication") {
+      result->Success();
+      ::PostMessageW(root_->GetHandle(), TrayIcon::kExit, 0, 0);
+      return;
+    }
+    if (call.method_name() == "debug.closeSecondary" || call.method_name() == "debug.secondaryExists") {
+      int64_t id = 0;
+      if (call.arguments() && std::holds_alternative<int64_t>(*call.arguments())) id = std::get<int64_t>(*call.arguments());
+      else if (call.arguments() && std::holds_alternative<int32_t>(*call.arguments())) id = std::get<int32_t>(*call.arguments());
+      else { result->Error("INVALID_ARGUMENT", "Expected window id"); return; }
+      const auto target = reinterpret_cast<HWND>(static_cast<intptr_t>(id));
+      const auto found = std::find_if(root_->children_.begin(), root_->children_.end(),
+          [target](const auto& child) { return child->GetHandle() == target; });
+      const bool exists = found != root_->children_.end();
+      if (call.method_name() == "debug.closeSecondary" && exists) ::PostMessageW(target, WM_CLOSE, 0, 0);
+      if (call.method_name() == "debug.secondaryExists") result->Success(flutter::EncodableValue(exists));
+      else result->Success();
+      return;
+    }
+#endif
     if (call.method_name() == "logs.append") {
       const auto* entry = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
       if (!entry) { result->Error("INVALID_ARGUMENT", "Expected log entry"); return; }
@@ -48,6 +69,9 @@ void FlutterWindow::ConfigureWindowChannel() {
       }
       result->Success(WindowState());
     } else if (call.method_name() == "open" || call.method_name() == "logs.open") {
+      if (closing_ || root_->closing_) {
+        result->Error("BRIDGE_CLOSED", "Window is closing"); return;
+      }
       const bool opening_logs = call.method_name() == "logs.open";
       if (opening_logs && root_->log_window_ && !root_->log_window_->closing_ && root_->log_window_->GetHandle()) {
         HWND target = root_->log_window_->GetHandle();
@@ -58,7 +82,7 @@ void FlutterWindow::ConfigureWindowChannel() {
       }
       auto& children = root_->children_;
       children.erase(std::remove_if(children.begin(), children.end(),
-          [](const auto& child) { return child->GetHandle() == nullptr; }), children.end());
+          [](const auto& child) { return child->GetHandle() == nullptr && !child->destroying_; }), children.end());
       const auto business_count = std::count_if(children.begin(), children.end(),
           [](const auto& child) { return !child->log_viewer_; });
       if (!opening_logs && business_count >= 8) {

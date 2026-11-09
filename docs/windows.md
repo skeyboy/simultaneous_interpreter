@@ -76,6 +76,10 @@ Windows WebView 插件沿用 third_party/flutter_inappwebview_windows 的 0.6.0 
 
 ## 验证
 
+部分子窗口关闭的专门排查与修复见 [多窗口关闭排查](window-close-investigation.md)。宿主用 destroying 状态保护 OnDestroy 重入，关闭中的对象不参与窗口回收，退出时拒绝新建窗口。WebView 插件分离异步纹理注销和平台捕获对象的生命周期，并使迟到的 RPC 回调失效；补丁说明位于 third_party/flutter_inappwebview_windows/PATCHES.md。
+
+带 pending RPC 的 8 个子 engine 关闭回归使用 WINDOW_LIFECYCLE_SMOKE_TEST=true、SKIP_DEV_PAGE=true 构建 Debug，再执行 tool/test_windows_lifecycle.ps1。它与下列托盘场景分别构建运行，测试结束后恢复普通 Debug 构建。
+
 网页提供默认创建、带参数创建、读取创建参数、置顶/取消置顶、状态和综合验证按钮。
 
 在本地 C:\si 构建并运行双窗口回归：

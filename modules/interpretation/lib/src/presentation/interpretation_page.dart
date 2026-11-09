@@ -165,6 +165,11 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
               emit = value?.endpoints[BridgeRegistry.defaultHandlerName]?.emit;
             });
           if (current != null && !identical(previous, current)) {
+            if (const bool.fromEnvironment('WINDOW_LIFECYCLE_SMOKE_TEST')) {
+              current
+                  .call('web.lifecycleRequest')
+                  .catchError((Object _) => null);
+            }
             if (const bool.fromEnvironment('WINDOW_SMOKE_TEST')) {
               verifyHandlerSessions(value!, registry)
                   .then((report) {

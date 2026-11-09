@@ -1,6 +1,7 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <algorithm>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -77,6 +78,8 @@ void FlutterWindow::RestoreFromTray() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (destroying_) return;
+  destroying_ = true;
   if (root_->log_window_ == this) root_->log_window_ = nullptr;
   if (closing_) tray_.reset();
   children_.clear();
@@ -86,6 +89,7 @@ void FlutterWindow::OnDestroy() {
   }
 
   Win32Window::OnDestroy();
+  destroying_ = false;
 }
 
 LRESULT
@@ -106,8 +110,21 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     return 0;
   }
   if (message == TrayIcon::kDestroy || (message == WM_ENDSESSION && wparam)) {
+    // Engine shutdown can pump platform messages. Never delete a child whose
+    // OnDestroy stack is still active in a nested message loop.
+    if (message == TrayIcon::kDestroy && root_ == this &&
+        std::any_of(children_.begin(), children_.end(),
+                    [](const auto& child) { return child->destroying_; })) {
+      ::SetTimer(hwnd, 0x5349, 10, nullptr);
+      return 0;
+    }
     closing_ = true;
     ::DestroyWindow(hwnd);
+    return 0;
+  }
+  if (message == WM_TIMER && wparam == 0x5349) {
+    ::KillTimer(hwnd, 0x5349);
+    ::PostMessageW(hwnd, TrayIcon::kDestroy, 0, 0);
     return 0;
   }
   if (message == WM_DESTROY) {

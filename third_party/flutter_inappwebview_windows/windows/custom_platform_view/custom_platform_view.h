@@ -32,6 +32,8 @@ namespace flutter_inappwebview_plugin
 
     void UnregisterMethodCallHandler() const;
   private:
+    struct TextureCallbackState;
+    std::shared_ptr<TextureCallbackState> texture_callback_state_;
     HWND hwnd_;
     std::unique_ptr<flutter::TextureVariant> flutter_texture_;
     std::unique_ptr<TextureBridge> texture_bridge_;

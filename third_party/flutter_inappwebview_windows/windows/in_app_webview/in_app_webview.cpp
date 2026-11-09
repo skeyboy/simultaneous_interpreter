@@ -630,8 +630,10 @@ namespace flutter_inappwebview_plugin
               std::string handlerArgs = body.at("args").is_string() ? body.at("args").get<std::string>() : "";
 
               auto callback = std::make_unique<WebViewChannelDelegate::CallJsHandlerCallback>();
-              callback->defaultBehaviour = [this, callHandlerID](const std::optional<const flutter::EncodableValue*> response)
+              const std::weak_ptr<bool> lifetime = callback_lifetime_;
+              callback->defaultBehaviour = [this, callHandlerID, lifetime](const std::optional<const flutter::EncodableValue*> response)
                 {
+                  if (lifetime.expired()) return;
                   std::string json = "null";
                   if (response.has_value() && !response.value()->IsNull()) {
                     json = std::get<std::string>(*(response.value()));
@@ -642,8 +644,9 @@ namespace flutter_inappwebview_plugin
                       delete window." + JAVASCRIPT_BRIDGE_NAME + "[" + std::to_string(callHandlerID) + "]; \
                     }", ContentWorld::page(), nullptr);
                 };
-              callback->error = [this, callHandlerID](const std::string& error_code, const std::string& error_message, const flutter::EncodableValue* error_details)
+              callback->error = [this, callHandlerID, lifetime](const std::string& error_code, const std::string& error_message, const flutter::EncodableValue* error_details)
                 {
+                  if (lifetime.expired()) return;
                   auto errorMessage = error_code + ", " + error_message;
                   debugLog(errorMessage);
 
@@ -1865,6 +1868,7 @@ namespace flutter_inappwebview_plugin
 
   InAppWebView::~InAppWebView()
   {
+    callback_lifetime_.reset();
     debugLog("dealloc InAppWebView");
     userContentController = nullptr;
     if (webView) {

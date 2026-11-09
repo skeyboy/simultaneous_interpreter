@@ -1,3 +1,8 @@
+interpreter.register('web.lifecycleRequest', async () => {
+  const context = await interpreter.call('window.getContext');
+  if (!context.data?.lifecycleToken) return null;
+  return interpreter.createClient('runtimeBridge').invoke({token:context.data.lifecycleToken});
+});
 async function windowSmokeTest() {
   const before = await interpreter.call('window.getState');
   let child, pinned, unpinned;
