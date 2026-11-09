@@ -1,0 +1,184 @@
+#include "flutter_window.h"
+
+#include <algorithm>
+#include "utils.h"
+#include <flutter/standard_method_codec.h>
+#include <flutter/method_result_functions.h>
+
+void FlutterWindow::ConfigureWindowChannel() {
+  window_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "interpreter/windows",
+      &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "logs.append") {
+      const auto* entry = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+      if (!entry) { result->Error("INVALID_ARGUMENT", "Expected log entry"); return; }
+      auto copy = *entry;
+      copy[flutter::EncodableValue("sequence")] = flutter::EncodableValue(++root_->log_sequence_);
+      copy[flutter::EncodableValue("windowId")] = flutter::EncodableValue(static_cast<int64_t>(reinterpret_cast<intptr_t>(GetHandle())));
+      root_->log_entries_.push_back(flutter::EncodableValue(copy));
+      if (root_->log_entries_.size() > 1000) root_->log_entries_.pop_front();
+      result->Success();
+    } else if (call.method_name() == "logs.read") {
+      int64_t after = 0;
+      if (call.arguments()) {
+        if (const auto* integer32 = std::get_if<int32_t>(call.arguments())) after = *integer32;
+        else if (const auto* integer64 = std::get_if<int64_t>(call.arguments())) after = *integer64;
+        else { result->Error("INVALID_ARGUMENT", "Expected sequence number"); return; }
+      }
+      flutter::EncodableList entries;
+      for (const auto& item : root_->log_entries_) {
+        const auto& entry = std::get<flutter::EncodableMap>(item);
+        if (std::get<int64_t>(entry.at(flutter::EncodableValue("sequence"))) > after) entries.push_back(item);
+      }
+      result->Success(flutter::EncodableValue(entries));
+    } else if (call.method_name() == "getState") {
+      result->Success(WindowState());
+    } else if (call.method_name() == "getContext") {
+      auto state = std::get<flutter::EncodableMap>(WindowState());
+      state[flutter::EncodableValue("data")] = initial_data_;
+      state[flutter::EncodableValue("role")] = flutter::EncodableValue(log_viewer_ ? "logs" : "business");
+      result->Success(flutter::EncodableValue(state));
+    } else if (call.method_name() == "setAlwaysOnTop") {
+      const auto* enabled = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
+      if (!enabled) { result->Error("INVALID_ARGUMENT", "Expected bool"); return; }
+      if (!::SetWindowPos(GetHandle(), *enabled ? HWND_TOPMOST : HWND_NOTOPMOST,
+                          0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER)) {
+        result->Error("WINDOW_ERROR", "SetWindowPos failed"); return;
+      }
+      result->Success(WindowState());
+    } else if (call.method_name() == "open" || call.method_name() == "logs.open") {
+      const bool opening_logs = call.method_name() == "logs.open";
+      if (opening_logs && root_->log_window_ && !root_->log_window_->closing_ && root_->log_window_->GetHandle()) {
+        HWND target = root_->log_window_->GetHandle();
+        ::ShowWindow(target, ::IsIconic(target) ? SW_RESTORE : SW_SHOW);
+        ::SetForegroundWindow(target);
+        result->Success(root_->log_window_->WindowState());
+        return;
+      }
+      auto& children = root_->children_;
+      children.erase(std::remove_if(children.begin(), children.end(),
+          [](const auto& child) { return child->GetHandle() == nullptr; }), children.end());
+      const auto business_count = std::count_if(children.begin(), children.end(),
+          [](const auto& child) { return !child->log_viewer_; });
+      if (!opening_logs && business_count >= 8) {
+        result->Error("WINDOW_LIMIT", "At most 8 secondary windows"); return;
+      }
+      using flutter::EncodableValue;
+      using flutter::EncodableMap;
+      const EncodableMap empty;
+      const EncodableMap log_options{
+        {EncodableValue("title"), EncodableValue("Interpreter Logs")},
+        {EncodableValue("width"), EncodableValue(1100)},
+        {EncodableValue("height"), EncodableValue(720)}
+      };
+      const auto* options = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : &empty;
+      if (opening_logs) options = &log_options;
+      if (!options) { result->Error("INVALID_ARGUMENT", "Expected options map"); return; }
+      auto get = [options](const char* key) -> const EncodableValue* {
+        const auto entry = options->find(EncodableValue(key));
+        return entry == options->end() ? nullptr : &entry->second;
+      };
+      auto number = [&get](const char* key, int fallback, int min, int max, int& value) {
+        const auto* item = get(key);
+        int64_t number = fallback;
+        if (item) {
+          if (auto integer32 = std::get_if<int32_t>(item)) number = *integer32;
+          else if (auto integer64 = std::get_if<int64_t>(item)) number = *integer64;
+          else return false;
+        }
+        if (number < min || number > max) return false;
+        value = static_cast<int>(number);
+        return true;
+      };
+      int width, height, x, y;
+      if (!number("width", 1100, 320, 4096, width) || !number("height", 720, 240, 2160, height) ||
+          !number("x", 80, -32768, 32767, x) || !number("y", 80, -32768, 32767, y)) {
+        result->Error("INVALID_ARGUMENT", "Invalid window bounds"); return;
+      }
+      std::wstring title = L"\u8bd1\u5458\u540c\u4f20 - \u526f\u7a97\u53e3";
+      if (const auto* value = get("title")) {
+        auto text = std::get_if<std::string>(value);
+        if (!text || text->empty() || text->find('\0') != std::string::npos) {
+          result->Error("INVALID_ARGUMENT", "Invalid title"); return;
+        }
+        const int length = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text->data(), static_cast<int>(text->size()), nullptr, 0);
+        if (length <= 0 || length > 128) { result->Error("INVALID_ARGUMENT", "Invalid title"); return; }
+        title.resize(length);
+        ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text->data(), static_cast<int>(text->size()), title.data(), length);
+      }
+      bool pinned = false;
+      if (const auto* value = get("alwaysOnTop")) {
+        auto enabled = std::get_if<bool>(value);
+        if (!enabled) { result->Error("INVALID_ARGUMENT", "Expected bool"); return; }
+        pinned = *enabled;
+      }
+      const auto* data = get("data");
+      auto child = std::make_unique<FlutterWindow>(project_, root_, data ? *data : EncodableValue());
+      child->log_viewer_ = opening_logs;
+      if (!child->Create(title, Win32Window::Point(80, 80), Win32Window::Size(width, height))) {
+        result->Error("WINDOW_ERROR", "Create window failed"); return;
+      }
+      if (!::SetWindowPos(child->GetHandle(), pinned ? HWND_TOPMOST : HWND_NOTOPMOST,
+                          x, y, width, height, SWP_NOACTIVATE | SWP_NOOWNERZORDER)) {
+        result->Error("WINDOW_ERROR", "Configure window failed"); return;
+      }
+      if (opening_logs) {
+        root_->log_window_ = child.get();
+        ::SetWindowTextW(child->GetHandle(), L"\u8bd1\u5458\u540c\u4f20 - \u65e5\u5fd7");
+      }
+      child->SetQuitOnClose(false);
+      const auto state = child->WindowState();
+      children.push_back(std::move(child));
+      result->Success(state);
+    } else {
+      result->NotImplemented();
+    }
+  });
+}
+
+flutter::EncodableValue FlutterWindow::WindowState() {
+  using flutter::EncodableValue;
+  RECT bounds{};
+  ::GetWindowRect(GetHandle(), &bounds);
+  const int length = ::GetWindowTextLengthW(GetHandle());
+  std::wstring title(length + 1, L'\0');
+  ::GetWindowTextW(GetHandle(), title.data(), length + 1);
+  return EncodableValue(flutter::EncodableMap{
+    {EncodableValue("title"), EncodableValue(Utf8FromUtf16(title.c_str()))},
+    {EncodableValue("width"), EncodableValue(static_cast<int32_t>(bounds.right - bounds.left))},
+    {EncodableValue("height"), EncodableValue(static_cast<int32_t>(bounds.bottom - bounds.top))},
+    {EncodableValue("x"), EncodableValue(static_cast<int32_t>(bounds.left))},
+    {EncodableValue("y"), EncodableValue(static_cast<int32_t>(bounds.top))},
+    {EncodableValue("id"), EncodableValue(static_cast<int64_t>(reinterpret_cast<intptr_t>(GetHandle())))},
+    {EncodableValue("isMain"), EncodableValue(root_ == this)},
+    {EncodableValue("alwaysOnTop"), EncodableValue((::GetWindowLongPtr(GetHandle(), GWL_EXSTYLE) & WS_EX_TOPMOST) != 0)}
+  });
+}
+
+
+void FlutterWindow::PrepareClose() {
+  if (closing_) return;
+  closing_ = true;
+  std::vector<FlutterWindow*> windows{this};
+  if (root_ == this) {
+    for (const auto& child : children_) {
+      if (child->GetHandle()) windows.push_back(child.get());
+    }
+  }
+  auto remaining = std::make_shared<size_t>(windows.size());
+  const HWND window = GetHandle();
+  auto completed = [remaining, window]() {
+    if (--*remaining == 0 && ::IsWindow(window)) {
+      ::PostMessageW(window, TrayIcon::kDestroy, 0, 0);
+    }
+  };
+  for (auto* target : windows) {
+    target->window_channel_->InvokeMethod("prepareExit", nullptr,
+      std::make_unique<flutter::MethodResultFunctions<flutter::EncodableValue>>(
+        [completed](const auto*) { completed(); },
+        [completed](const auto&, const auto&, const auto*) { completed(); },
+        completed));
+  }
+}
+

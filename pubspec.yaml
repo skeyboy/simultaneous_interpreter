@@ -1,0 +1,18 @@
+name: simultaneous_interpreter_workspace
+publish_to: none
+environment:
+  sdk: ^3.11.0
+workspace:
+  - apps/desktop
+  - modules/core
+  - modules/web_bridge
+  - modules/webview
+  - modules/localization
+  - modules/interpretation
+  - modules/web_server
+  - modules/logging
+
+# Scoped Windows plugin lifecycle fix; see third_party/.../PATCHES.md.
+dependency_overrides:
+  flutter_inappwebview_windows:
+    path: third_party/flutter_inappwebview_windows

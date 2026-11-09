@@ -1,0 +1,140 @@
+#include "flutter_window.h"
+
+#include <optional>
+
+#include "flutter/generated_plugin_registrant.h"
+
+FlutterWindow::FlutterWindow(const flutter::DartProject& project, FlutterWindow* root, flutter::EncodableValue data)
+    : root_(root ? root : this), initial_data_(std::move(data)), project_(project) {}
+
+FlutterWindow::~FlutterWindow() {
+  // Clear the controller via OnDestroy before member destructors run. DestroyWindow
+  // can re-enter the window proc; it must never see a half-destroyed controller.
+  Destroy();
+}
+
+bool FlutterWindow::OnCreate() {
+  if (!Win32Window::OnCreate()) {
+    return false;
+  }
+
+  RECT frame = GetClientArea();
+
+  // The size here must match the window dimensions to avoid unnecessary surface
+  // creation / destruction in the startup path.
+  flutter_controller_ = std::make_unique<flutter::FlutterViewController>(
+      frame.right - frame.left, frame.bottom - frame.top, project_);
+  // Ensure that basic setup of the controller was successful.
+  if (!flutter_controller_->engine() || !flutter_controller_->view()) {
+    return false;
+  }
+  RegisterPlugins(flutter_controller_->engine());
+  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  ConfigureWindowChannel();
+  if (root_ == this && !tray_) {
+    tray_ = std::make_unique<TrayIcon>([this]() { RestoreFromTray(); }, [this]() {
+      if (GetHandle()) ::PostMessageW(GetHandle(), TrayIcon::kExit, 0, 0);
+      else ::PostQuitMessage(0);
+    });
+    tray_->Initialize();
+  }
+
+  flutter_controller_->engine()->SetNextFrameCallback([this]() {
+    // Secondary windows own their visibility, even while the main window is hidden.
+    if (root_ != this || !backgrounded_) this->Show();
+  });
+
+  // Flutter can complete the first frame before the "show window" callback is
+  // registered. The following call ensures a frame is pending to ensure the
+  // window is shown. It is a no-op if the first frame hasn't completed yet.
+  flutter_controller_->ForceRedraw();
+
+  return true;
+}
+
+void FlutterWindow::HideToTray() {
+  if (backgrounded_ || closing_) return;
+  if (!tray_ || !tray_->Initialize()) {
+    // A transient Explorer failure must not turn an ordinary close into exit.
+    ::ShowWindow(GetHandle(), SW_SHOW);
+    ::MessageBoxW(GetHandle(), L"\u7cfb\u7edf\u6258\u76d8\u6682\u4e0d\u53ef\u7528\uff0c\u7a97\u53e3\u5c06\u4fdd\u6301\u6253\u5f00\u3002",
+        L"\u8bd1\u5458\u540c\u4f20", MB_OK | MB_ICONINFORMATION);
+    return;
+  }
+  backgrounded_ = true;
+  ::ShowWindow(GetHandle(), SW_HIDE);
+}
+
+void FlutterWindow::RestoreFromTray() {
+  if (closing_) return;
+  if (!GetHandle()) {
+    if (!Create(L"\u8bd1\u5458\u540c\u4f20", Win32Window::Point(10, 10), Win32Window::Size(1280, 720))) return;
+    SetQuitOnClose(false);
+  }
+  backgrounded_ = false;
+  ::ShowWindow(GetHandle(), ::IsIconic(GetHandle()) ? SW_RESTORE : SW_SHOW);
+  ::SetForegroundWindow(GetHandle());
+}
+
+void FlutterWindow::OnDestroy() {
+  if (root_->log_window_ == this) root_->log_window_ = nullptr;
+  if (closing_) tray_.reset();
+  children_.clear();
+  window_channel_ = nullptr;
+  if (flutter_controller_) {
+    flutter_controller_ = nullptr;
+  }
+
+  Win32Window::OnDestroy();
+}
+
+LRESULT
+FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
+                              WPARAM const wparam,
+                              LPARAM const lparam) noexcept {
+  // Own both title-bar/Alt+F4 and posted close paths before engine delegates.
+  if (message == WM_CLOSE ||
+      (message == WM_SYSCOMMAND && (wparam & 0xfff0) == SC_CLOSE)) {
+    if (!closing_) {
+      if (root_ == this) HideToTray();
+      else PrepareClose();
+    }
+    return 0;
+  }
+  if (root_ == this && message == TrayIcon::kExit) {
+    PrepareClose();
+    return 0;
+  }
+  if (message == TrayIcon::kDestroy || (message == WM_ENDSESSION && wparam)) {
+    closing_ = true;
+    ::DestroyWindow(hwnd);
+    return 0;
+  }
+  if (message == WM_DESTROY) {
+    const bool quit = root_ == this && closing_;
+    const auto result = Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+    if (quit) ::PostQuitMessage(0);
+    return result;
+  }
+  // Give Flutter, including plugins, an opportunity to handle window messages.
+  if (flutter_controller_) {
+    std::optional<LRESULT> result =
+        flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
+                                                      lparam);
+    if (result) {
+      return *result;
+    }
+  }
+
+  switch (message) {
+    case WM_FONTCHANGE:
+      if (flutter_controller_) flutter_controller_->engine()->ReloadSystemFonts();
+      break;
+  }
+
+  return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+}
+
+
+
+

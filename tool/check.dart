@@ -1,0 +1,28 @@
+import 'dart:io';
+
+Future<void> main() async {
+  final root = File.fromUri(Platform.script).parent.parent.path;
+  final flutter = Platform.isWindows ? 'flutter.bat' : 'flutter';
+  final checks = <(String, List<String>, String)>[
+    (flutter, ['analyze', '--no-pub'], root),
+    (Platform.resolvedExecutable, ['test'], '$root/modules/web_bridge'),
+    (Platform.resolvedExecutable, ['test'], '$root/modules/web_server'),
+    (flutter, ['test', '--no-pub'], '$root/modules/interpretation'),
+    (flutter, ['test', '--no-pub'], '$root/modules/logging'),
+    (flutter, ['test', '--no-pub'], '$root/apps/desktop'),
+    ('node', ['tool/test_bridge.cjs'], root),
+    for (final name in ['bridge.js', 'app.js', 'window_demo.js'])
+      ('node', ['--check', 'apps/desktop/assets/web/$name'], root),
+  ];
+  for (final (executable, arguments, directory) in checks) {
+    final process = await Process.start(
+      executable,
+      arguments,
+      workingDirectory: directory,
+      mode: ProcessStartMode.inheritStdio,
+      runInShell: Platform.isWindows && executable.endsWith('.bat'),
+    );
+    final code = await process.exitCode;
+    if (code != 0) exit(code);
+  }
+}

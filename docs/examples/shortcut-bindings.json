@@ -1,0 +1,67 @@
+[
+  {
+    "id": "window.logs",
+    "label": "查看日志",
+    "scope": "window",
+    "lifetime": "document",
+    "key": {
+      "code": "KeyL",
+      "modifiers": [
+        "Control",
+        "Shift"
+      ]
+    },
+    "action": {
+      "kind": "command",
+      "id": "app.openLogs",
+      "params": null
+    },
+    "enabled": true,
+    "consume": true,
+    "allowInEditable": false,
+    "repeat": false
+  },
+  {
+    "id": "subtitle.toggle",
+    "scope": "web",
+    "lifetime": "document",
+    "key": {
+      "code": "KeyY",
+      "modifiers": [
+        "Control",
+        "Shift"
+      ]
+    },
+    "action": {
+      "kind": "web",
+      "id": "web.toggleSubtitle",
+      "params": {
+        "items": [
+          null,
+          {
+            "language": "zh-CN"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "app.restore",
+    "label": "唤回主窗口（第二阶段）",
+    "scope": "global",
+    "lifetime": "application",
+    "key": {
+      "code": "F9",
+      "modifiers": [
+        "Control",
+        "Shift"
+      ]
+    },
+    "action": {
+      "kind": "command",
+      "id": "app.restoreMain",
+      "params": null
+    },
+    "repeat": false
+  }
+]

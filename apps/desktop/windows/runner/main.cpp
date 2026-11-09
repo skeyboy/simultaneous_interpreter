@@ -1,0 +1,59 @@
+#include <flutter/dart_project.h>
+#include <flutter/flutter_view_controller.h>
+#include <windows.h>
+
+#include "flutter_window.h"
+#include "utils.h"
+#include "tray_smoke_test.h"
+
+int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
+                      _In_ wchar_t *command_line, _In_ int show_command) {
+  // Attach to console when present (e.g., 'flutter run') or create a
+  // new console when running with a debugger.
+  if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
+    CreateAndAttachConsole();
+  }
+
+  // Initialize COM, so that it is available for use in the library and/or
+  // plugins.
+  ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
+  flutter::DartProject project(L"data");
+
+  std::vector<std::string> command_line_arguments =
+      GetCommandLineArguments();
+
+#ifndef NDEBUG
+  std::string tray_report;
+  unsigned tray_windows = 1;
+  for (const auto& argument : command_line_arguments) {
+    const std::string prefix = "--tray-smoke-report=";
+    if (argument.rfind(prefix, 0) == 0) tray_report = argument.substr(prefix.size());
+    const std::string count_prefix = "--tray-smoke-windows=";
+    if (argument.rfind(count_prefix, 0) == 0 && argument.size() == count_prefix.size() + 1 &&
+        argument.back() >= '1' && argument.back() <= '9') tray_windows = argument.back() - '0';
+  }
+#endif
+
+  project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
+
+  FlutterWindow window(project);
+  Win32Window::Point origin(10, 10);
+  Win32Window::Size size(1280, 720);
+  if (!window.Create(L"\u8bd1\u5458\u540c\u4f20", origin, size)) {
+    return EXIT_FAILURE;
+  }
+  window.SetQuitOnClose(false); // Application lifetime belongs to the tray exit command.
+#ifndef NDEBUG
+  if (!tray_report.empty()) ScheduleTraySmokeTest(window.GetHandle(), tray_report, tray_windows);
+#endif
+
+  ::MSG msg;
+  while (::GetMessage(&msg, nullptr, 0, 0)) {
+    ::TranslateMessage(&msg);
+    ::DispatchMessage(&msg);
+  }
+
+  ::CoUninitialize();
+  return EXIT_SUCCESS;
+}

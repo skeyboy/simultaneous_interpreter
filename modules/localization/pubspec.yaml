@@ -1,0 +1,15 @@
+name: interpreter_localization
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: ^3.11.0
+resolution: workspace
+dependencies:
+  flutter:
+    sdk: flutter
+  slang: ^4.8.0
+  slang_flutter: ^4.8.0
+
+dev_dependencies:
+  slang_build_runner: ^4.8.0
+  build_runner: ^2.4.0

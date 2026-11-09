@@ -1,0 +1,11 @@
+name: interpreter_web_bridge
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: ^3.11.0
+resolution: workspace
+dependencies:
+  meta: ^1.16.0
+
+dev_dependencies:
+  test: ^1.25.0

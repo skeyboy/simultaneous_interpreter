@@ -1,0 +1,20 @@
+name: interpreter_interpretation
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: ^3.11.0
+resolution: workspace
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.0.0
+  interpreter_core: any
+  interpreter_logging: any
+  interpreter_web_bridge: any
+  interpreter_webview: any
+  interpreter_localization: any
+
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
