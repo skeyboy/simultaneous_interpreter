@@ -117,7 +117,7 @@ JS 创建窗口现在支持标题、尺寸、位置、初始置顶和 JSON data�
 
 开发页、业务工具栏及网页均可“查看日志”，支持跨窗口实时汇总、搜索、级别筛选、暂停和清空当前显示。日志窗口独立显示，关闭可重开；历史保留在本次进程内，最多 1000 条。[日志说明](docs/logging.md)。
 
-桥接支持多个 addJavaScriptHandler 名称，按 registry 注册/解绑；JS 使用 interpreter.createClient(name)，默认 interpreter API 保持兼容。网页“多 handler 验证”和 Flutter 扩展/双向按钮可验证命名空间、反向调用、事件隔离及动态注册。[框架架构与使用](docs/bridge.md)。
+桥接支持多个 addJavaScriptHandler 名称，按 registry 注册/解绑；JS 使用 interpreter.createClient(name)，所有调用统一使用 key/data 消息。网页“多 handler 验证”和 Flutter 扩展按钮可验证动态注册，消息按钮通过 receiveFlutter 发送 key/data 消息。[框架架构与使用](docs/bridge.md)。
 
 
 ## 快捷键扩展设计（待实现）

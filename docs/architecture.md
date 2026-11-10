@@ -50,7 +50,7 @@ apps/desktop/
     win32_window.cpp/.h             # 通用 Win32 窗口
 modules/
   core/lib/src/                     # AppInfo / DesktopWindows 契约
-  web_bridge/lib/src/               # BridgeRegistry / BridgeDispatcher / BridgeClient
+  web_bridge/lib/src/               # BridgeRegistry / BridgeDispatcher
   webview/lib/src/                  # DesktopWebRuntime / AssetWebView
   web_server/lib/src/               # LocalWebServer (shelf / shelf_static)
   logging/lib/src/                  # AppLogger / LogTransport / LogViewerPage
@@ -70,13 +70,13 @@ auto_route 注解仅保留在宿主 WorkspacePage wrapper。interpretation 不�
 
 ## 桥接与页面会话
 
-WebView 内部按生命周期与平台传输分离：web_bridge_session.dart 中的 WebBridgeSessions 管理端点创建/移除、不可变快照、pending 清理和旧发送函数失效，不依赖 Widget 或 WebView2 controller；AssetWebView 负责原生 handler 绑定、JSON 脚本传输、导航和错误展示。重复 loadStop 保持幂等；异步通知合并后读取最新快照，避免父组件收到已失效的排队快照。公开类型继续由 interpreter_webview.dart 导出。
+通信已统一为 Flutter dispatchEvent(receiveFlutter, {key, data})、JS callHandler → addJavaScriptHandler；WebBridgeSession 仅管理当前文档发送入口，导航或错误使旧入口失效。详见 [通信契约](bridge.md)。
 
 日志显示的数据规则位于纯 Dart LogBuffer：容量淘汰、sequence 去重、增量游标、清空显示和搜索索引独立于 UI。LogViewerPage 负责轮询、暂停和控件绑定。搜索文本在日志进入缓存时生成一次，清空时释放缓存但保留游标，不再重复读取被清空的历史。
 
-BridgeRegistry 管理多个 handlerName，并支持动态注册/解绑；每个端点独立持有 BridgeDispatcher 和 BridgeClient。Dispatcher 执行业务 method 并规范返回，Client 负责 Flutter 主动请求、ID 关联、超时和结束等待。业务方法按系统/窗口/日志安装函数组织，由 createWorkspaceRegistry 组合，UI 不直接调用插件注册 API。参数/结果允许嵌套 JSON 和 null；完整格式及错误规则见 [桥接方案](bridge.md)。
+通信已统一为 Flutter dispatchEvent(receiveFlutter, {key, data})、JS callHandler → addJavaScriptHandler；WebBridgeSession 仅管理当前文档发送入口，导航或错误使旧入口失效。详见 [通信契约](bridge.md)。
 
-AssetWebView 负责本地 HTTP 页面加载、WebView2 传输和文档生命周期。统一通过 onSessionChanged(WebBridgeSession?) 通知页面：非 null 提供 endpoints 命名会话快照，兼容默认 client/emit 简写；导航或主文档加载失败时变为 null，同时清理 pending 请求，UI 禁用发送入口。旧会话事件发送函数拒绝在新文档中继续使用，销毁 WebView 时结束 client。主文档网络或 HTTP 错误都使会话失效，错误后的 loadStop 不会恢复会话；子资源错误不使文档失效。加载失败提示在下次导航时重置。
+通信已统一为 Flutter dispatchEvent(receiveFlutter, {key, data})、JS callHandler → addJavaScriptHandler；WebBridgeSession 仅管理当前文档发送入口，导航或错误使旧入口失效。详见 [通信契约](bridge.md)。
 
 这是对原来 onReady/onClientReady 两个独立回调的替换；调用方需要迁移到 onSessionChanged。消息 v1 格式和 window.* 方法保持兼容。
 

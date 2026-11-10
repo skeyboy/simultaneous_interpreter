@@ -5,8 +5,6 @@ import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
 import 'package:interpreter_webview/interpreter_webview.dart';
 import '../application/providers.dart';
 import '../application/workspace_bridge.dart';
-import '../demo/window_smoke_test.dart';
-import '../demo/handler_smoke_test.dart';
 
 class InterpretationPage extends ConsumerStatefulWidget {
   const InterpretationPage({super.key});
@@ -18,9 +16,7 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
   late final BridgeRegistry registry;
   WebBridgeSession? session;
   bool runtimeRegistered = false;
-  BridgeClient? client;
   String nativeResult = '尚未调用 JS';
-  Future<void> Function(String, Object?)? emit;
   @override
   void initState() {
     super.initState();
@@ -63,23 +59,6 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
             },
           ),
           IconButton(
-            tooltip: '验证多 handler 双向通信',
-            icon: const Icon(Icons.sync_alt),
-            onPressed: session == null
-                ? null
-                : () async {
-                    try {
-                      final report = await verifyHandlerSessions(
-                        session!,
-                        registry,
-                      );
-                      if (mounted) setState(() => nativeResult = '$report');
-                    } catch (error) {
-                      if (mounted) setState(() => nativeResult = '$error');
-                    }
-                  },
-          ),
-          IconButton(
             tooltip: '查看日志',
             icon: const Icon(Icons.article_outlined),
             onPressed: () async {
@@ -91,38 +70,23 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
             },
           ),
           TextButton(
-            onPressed: client == null
+            onPressed: session == null
                 ? null
                 : () async {
                     try {
-                      final result = await client!.call('web.echo', {
-                        'session': {
+                      await session!.sendToJs(
+                        key: 'native.message',
+                        data: {
                           'text': '你好 JS',
-                          'segments': [1, true, null],
+                          'items': [1, true, null],
                         },
-                      });
-                      final empty = await client!.call('web.empty');
-                      if (mounted)
-                        setState(
-                          () => nativeResult = 'JS 返回: $result / 空返回: $empty',
-                        );
-                    } catch (e) {
-                      if (mounted) setState(() => nativeResult = '调用失败: $e');
+                      );
+                      if (mounted) setState(() => nativeResult = '已向网页发送消息');
+                    } catch (error) {
+                      if (mounted) setState(() => nativeResult = '$error');
                     }
                   },
-            child: const Text('Flutter → JS 请求'),
-          ),
-          TextButton(
-            onPressed: emit == null
-                ? null
-                : () async {
-                    try {
-                      await emit!('native.empty', null);
-                    } catch (e) {
-                      if (mounted) setState(() => nativeResult = '$e');
-                    }
-                  },
-            child: const Text('发送空事件'),
+            child: const Text('Flutter → JS 消息'),
           ),
           TextButton(
             onPressed: () => LocaleSettings.setLocale(
@@ -133,14 +97,15 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
             child: const Text('中文 / English'),
           ),
           TextButton(
-            onPressed: emit == null
+            onPressed: session == null
                 ? null
                 : () async {
                     ref.read(eventCountProvider.notifier).increment();
                     try {
-                      await emit!('native.counter', {
-                        'count': ref.read(eventCountProvider),
-                      });
+                      await session!.sendToJs(
+                        key: 'native.counter',
+                        data: {'count': ref.read(eventCountProvider)},
+                      );
                     } catch (error) {
                       if (mounted) setState(() => nativeResult = '$error');
                     }
@@ -155,31 +120,15 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
       ),
       body: AssetWebView(
         onSessionChanged: (value) {
-          final previous = client;
-          final current =
-              value?.endpoints[BridgeRegistry.defaultHandlerName]?.client;
-          if (mounted)
-            setState(() {
-              session = value;
-              client = current;
-              emit = value?.endpoints[BridgeRegistry.defaultHandlerName]?.emit;
+          final previous = session;
+          if (mounted) setState(() => session = value);
+          if (value != null &&
+              !identical(previous, value) &&
+              const bool.fromEnvironment('WINDOW_SMOKE_TEST')) {
+            value.sendToJs(key: 'smoke.run').catchError((Object error) {
+              debugPrint('WINDOW_SMOKE_TEST_FAILED: $error');
+              return null;
             });
-          if (current != null && !identical(previous, current)) {
-            if (const bool.fromEnvironment('WINDOW_LIFECYCLE_SMOKE_TEST')) {
-              current
-                  .call('web.lifecycleRequest')
-                  .catchError((Object _) => null);
-            }
-            if (const bool.fromEnvironment('WINDOW_SMOKE_TEST')) {
-              verifyHandlerSessions(value!, registry)
-                  .then((report) {
-                    debugPrint('HANDLER_SMOKE_TEST: $report');
-                  })
-                  .catchError((Object error) {
-                    debugPrint('HANDLER_SMOKE_TEST_FAILED: $error');
-                  });
-            }
-            runWindowSmokeTest(current, ref.read(desktopWindowsProvider));
           }
         },
         registry: registry,

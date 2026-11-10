@@ -14,19 +14,9 @@ void main() {
         'two',
         BridgeDispatcher()..register('echo', (_) => 'two'),
       );
-      final request = {
-        'version': 1,
-        'id': 'a',
-        'method': 'echo',
-        'params': null,
-      };
+      final request = {'key': 'echo', 'data': null};
       expect((await registry.dispatch('one', request))['result'], 'one');
       expect((await registry.dispatch('two', request))['result'], 'two');
-      final mismatch = await registry.dispatch('one', {
-        ...request,
-        'handlerName': 'two',
-      });
-      expect((mismatch['error'] as Map)['code'], 'HANDLER_MISMATCH');
       expect(
         ((await registry.dispatch('missing', request))['error'] as Map)['code'],
         'HANDLER_NOT_FOUND',
@@ -43,12 +33,12 @@ void main() {
         (event) => changes.add('${event.name}:${event.added}'),
       );
       registry.registerCallback('echo', (params) => params);
-      final request = {'version': 1, 'id': 'a', 'method': 'invoke'};
+      final request = {'key': 'invoke'};
       expect((await registry.dispatch('echo', request))['result'], null);
       expect(
         (await registry.dispatch('echo', {
           ...request,
-          'params': {
+          'data': {
             'nested': [null, 1],
           },
         }))['result'],

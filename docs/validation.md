@@ -48,7 +48,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tool/test_windows_tray.p
 | dart run tool/check.dart | 通过，静态分析无问题 |
 | Dart / Widget | 32 项通过：协议 13、HTTP 5、业务 2、日志 6、宿主及会话 6 |
 | JS 模拟与三个脚本语法检查 | 全部通过 |
-| WebBridgeSessions | 导航结束 pending、旧发送失效、端点隔离、快照不可变 |
+| WebBridgeSession | 导航后旧发送失效、key/data 数据保真 |
 | LogBuffer | 容量、快照、重复序号、搜索、级别及清空后游标保留 |
 | Windows ARM64 Debug | 重构后构建通过 |
 | Windows ARM64 Release | 重构后构建通过，未启用 smoke 编译参数 |
@@ -75,3 +75,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tool/test_windows_tray.p
 
 GPU 路径已实际构建和运行；保留的旧 pixel-buffer 路径未实机测试。初始未修复代码的一次 8 窗串行关闭回归也曾通过，说明测试未建立稳定的旧版崩溃重现；后续若仍断连，需要结合完整 stdout/stderr 与异常模块/退出码继续归因。
 
+
+
+## 2026-11-10 通信重建验证
+
+- Flutter 主动发送改为 receiveFlutter CustomEvent，detail 为 key/data；JS 调用通过 addJavaScriptHandler。旧 Flutter→JS RPC 和端点事件已删除。
+- flutter analyze --no-pub：通过。
+- web_bridge Dart 测试、web_server 测试、interpretation 测试和 JS bridge 测试：通过。
+- WebView sender 及平台通道模拟测试：2 项通过，包括实际 evaluateJavascript 脚本格式、嵌套 JSON、导航失效和加载失败行为。
+- 完整检查未全部通过：logging 测试的 ink_sparkle shader runtime stages 版本不兼容；desktop developer_start 测试因 auto_route 引用本机 Flutter 未提供的 scrollCacheExtent 编译失败。
+- Windows WebView2 实机与托盘集成本轮未运行。旧版 RPC 验收记录仅供历史参考；新 smoke 使用 receiveFlutter 和原生 handler 回传报告。

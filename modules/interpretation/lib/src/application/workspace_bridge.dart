@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:interpreter_logging/logging.dart';
 import 'package:interpreter_core/interpreter_core.dart';
 import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
@@ -92,11 +93,21 @@ BridgeRegistry createWorkspaceRegistry({
   registerLogHandlers(log, logs);
   registry.register('logBridge', log);
   registry.registerCallback('echoBridge', (params) => params);
+  if (const bool.fromEnvironment('WINDOW_SMOKE_TEST')) {
+    registry.registerCallback('smokeBridge', (data) {
+      if (data is Map && data['kind'] == 'handlers') {
+        debugPrint('HANDLER_SMOKE_TEST: ${data['report']}');
+      } else {
+        debugPrint('WINDOW_SMOKE_TEST: ${data is Map ? data['report'] : data}');
+      }
+      return null;
+    });
+  }
   if (const bool.fromEnvironment('WINDOW_LIFECYCLE_SMOKE_TEST')) {
-    registry.registerCallback('runtimeBridge', (params) async {
-      logs.info('lifecycle-request-pending', source: 'smoke', data: params);
+    registry.registerCallback('runtimeBridge', (data) async {
+      logs.info('lifecycle-request-pending', source: 'smoke', data: data);
       await Future<void>.delayed(const Duration(seconds: 30));
-      return params;
+      return data;
     });
   }
   return registry;

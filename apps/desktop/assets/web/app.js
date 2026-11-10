@@ -3,11 +3,9 @@ const show = value => { output.textContent = JSON.stringify(value, null, 2); };
 async function invoke(method, params) { try { show(await interpreter.call(method, params)); } catch (error) { show({error: error.message}); } }
 document.querySelector('#info').onclick = () => invoke('app.info');
 document.querySelector('#ping').onclick = () => invoke('system.ping', {message:'Hello Flutter'});
-interpreter.onEvent(show);
+interpreter.onMessage(show);
 interpreter.ready().then(async () => show({status:'ready',context:await interpreter.call('window.getContext')})).catch(error => show({error:error.message}));
 
-interpreter.register('web.echo', params => { show({fromFlutter:params}); return params; });
-interpreter.register('web.empty', () => null);
 document.querySelector('#complex').onclick = () => invoke('system.ping', {session:{text:'中文往返',segments:[{start:0,text:'你好'},null],active:true}});
 document.querySelector('#empty').onclick = () => invoke('system.ping');
 document.querySelector('#array').onclick = () => invoke('system.ping', [1,'中文',null,{nested:[false]}]);
@@ -28,12 +26,6 @@ document.querySelector('#window-context').onclick = () => invoke('window.getCont
 document.querySelector('#open-logs').onclick = () => invoke('window.openLogs');
 document.querySelector('#write-log').onclick = () => invoke('log.write', {level:'info',message:'来自 JS 的日志',data:{session:'demo',items:[1,null,{text:'中文'}]}});
 
-const endpointEvents = {interpreterBridge:0,logBridge:0,windowBridge:0,echoBridge:0};
-for (const name of Object.keys(endpointEvents)) {
-  const endpoint = interpreter.createClient(name);
-  if (name !== 'interpreterBridge') endpoint.register('web.echo', params => ({handlerName:name,data:params}));
-  endpoint.onEvent(() => { endpointEvents[name]++; });
-}
 async function multiHandlerDemo() {
   const log = interpreter.createClient('logBridge');
   const windows = interpreter.createClient('windowBridge');
@@ -49,12 +41,32 @@ async function multiHandlerDemo() {
   show(report);
   return report;
 }
-interpreter.register('web.multiHandlerDemo',multiHandlerDemo);
-interpreter.register('web.resetEndpointEvents',() => { for(const name of Object.keys(endpointEvents)) endpointEvents[name] = 0; return null; });
-interpreter.register('web.endpointEvents',() => ({...endpointEvents}));
-interpreter.register('web.runtimeHandlerDemo',params => interpreter.createClient(params.handlerName).invoke(params.payload));
 document.querySelector('#multi-handler').onclick = () => multiHandlerDemo().catch(error => show({error:error.message}));
 document.querySelector('#runtime-handler').onclick = async () => {
   try { show(await interpreter.createClient('runtimeBridge').invoke({text:'动态注册',list:[null,1]})); }
   catch(error) { show({error:'请先点击 Flutter 工具栏的注册扩展按钮',detail:error.message}); }
 };
+
+// Integration checks use the same event and native handler paths as production.
+interpreter.onMessage(async ({key}) => {
+  if (key !== 'smoke.run') return;
+  const report = async (kind, action) => {
+    let result;
+    try { result = await action(); }
+    catch (error) { result = {passed:false,error:error.message}; }
+    await interpreter.createClient('smokeBridge').invoke({kind,report:result});
+  };
+  await report('handlers', multiHandlerDemo);
+  await report('windows', async () => {
+    const state = await interpreter.call('window.getState');
+    if (state.isMain) return windowSmokeTest();
+    const context = await interpreter.call('window.getContext');
+    return {passed:context.data?.sessionId === 'smoke' && context.data.items[1].text === '中文参数',context};
+  });
+});
+interpreter.ready().then(async () => {
+  const context = await interpreter.call('window.getContext');
+  if (context.data?.lifecycleToken) {
+    await interpreter.createClient('runtimeBridge').invoke({token:context.data.lifecycleToken});
+  }
+}).catch(error => show({error:error.message}));

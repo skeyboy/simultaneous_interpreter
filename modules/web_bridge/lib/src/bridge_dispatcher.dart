@@ -7,7 +7,7 @@ typedef BridgeHandler = FutureOr<Object?> Function(Object? params);
 typedef BridgeObserver =
     void Function(String method, bool ok, Duration elapsed);
 
-/// Protocol-only method namespace, independent of the transport.
+/// Dispatches JS key/data messages received by addJavaScriptHandler.
 class BridgeDispatcher {
   BridgeDispatcher({this.onCompleted});
   final BridgeObserver? onCompleted;
@@ -28,33 +28,25 @@ class BridgeDispatcher {
     final response = await _dispatch(input);
     try {
       onCompleted?.call(
-        input is Map ? '${input['method']}' : '<invalid>',
+        input is Map ? '${input['key']}' : '<invalid>',
         response['ok'] == true,
         watch.elapsed,
       );
     } catch (_) {
-      /* Observability must not affect RPC results. */
+      /* Observability must not affect handler results. */
     }
     return response;
   }
 
   Future<Map<String, Object?>> _dispatch(Object? input) async {
-    Object? id;
     try {
       if (input is! Map) throw const FormatException('Expected an object');
-      id = input['id'];
-      if (id is! String ||
-          input['version'] != 1 ||
-          input['method'] is! String ||
-          (input['method'] as String).trim().isEmpty ||
-          id.isEmpty ||
-          (input['type'] != null && input['type'] != 'request')) {
-        throw const FormatException('Invalid v1 request');
+      if (input['key'] is! String || (input['key'] as String).trim().isEmpty) {
+        throw const FormatException('Expected key/data message');
       }
-      final handler = _handlers[input['method']];
-      if (handler == null)
-        return _error(id, 'METHOD_NOT_FOUND', 'Unknown method');
-      final params = input['params'];
+      final handler = _handlers[input['key']];
+      if (handler == null) return _error('METHOD_NOT_FOUND', 'Unknown method');
+      final params = input['data'];
       try {
         jsonEncode(params);
       } catch (_) {
@@ -64,28 +56,19 @@ class BridgeDispatcher {
         () => handler(params),
       ).timeout(const Duration(seconds: 15));
       jsonEncode(result);
-      return {
-        'version': 1,
-        'id': id,
-        'type': 'response',
-        'ok': true,
-        'result': result,
-      };
+      return {'ok': true, 'result': result};
     } on BridgeFault catch (fault) {
-      return _error(id, fault.code, fault.message);
+      return _error(fault.code, fault.message);
     } on FormatException {
-      return _error(id, 'INVALID_REQUEST', 'Malformed request');
+      return _error('INVALID_REQUEST', 'Malformed request');
     } on TimeoutException {
-      return _error(id, 'TIMEOUT', 'Handler timed out');
+      return _error('TIMEOUT', 'Handler timed out');
     } catch (_) {
-      return _error(id, 'INTERNAL_ERROR', 'Handler failed');
+      return _error('INTERNAL_ERROR', 'Handler failed');
     }
   }
 
-  Map<String, Object?> _error(Object? id, String code, String message) => {
-    'version': 1,
-    'id': id is String ? id : null,
-    'type': 'response',
+  Map<String, Object?> _error(String code, String message) => {
     'ok': false,
     'error': {'code': code, 'message': message},
   };

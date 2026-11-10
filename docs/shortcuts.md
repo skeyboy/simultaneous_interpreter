@@ -12,7 +12,7 @@
 - ShortcutCoordinator：规范化、冲突检查、所有权、版本、启停和执行调度。
 - ShortcutCommandRegistry：注册可执行动作，复用现有窗口/日志服务，不接受任意原生方法名。
 - 输入适配器：Web DOM、Flutter Shortcuts/Actions；需要原生拦截时再增加 WebView2 accelerator 和系统 global hotkey。
-- shortcutBridge：注册方法和回传结果，复用 BridgeRegistry/BridgeDispatcher/BridgeClient，不在 WebView 组件中写业务。
+- shortcutBridge：注册方法和回传结果，复用 BridgeRegistry/BridgeDispatcher，不在 WebView 组件中写业务。
 
 ```mermaid
 flowchart TD
@@ -152,7 +152,7 @@ sequenceDiagram
 
 Dart 是配置真值，JS 只缓存匹配所需数据。Shortcut SDK 在 attach 时先注册固定的安装/执行方法，再 list 拉取完整快照；绑定结果中的 revision 与本地缓存确认完成后，bind Promise 才视为成功。
 
-运行中由 Flutter 设置页修改时，Coordinator 通过 BridgeClient 请求 JS 的配置安装方法并等待确认，不能只发 emit 后就假定网页已经更新。桥接断开时保留宿主绑定配置，但把该文档后端标记 unavailable；重连重新拉取快照，不重放旧按键。
+运行中由 Flutter 设置页修改时，Coordinator 通过 receiveFlutter 的 key/data 消息通知 JS 安装配置；JS 完成后需通过 shortcutBridge 的 addJavaScriptHandler 回调主动确认，不能把脚本执行成功视为安装完成。桥接断开时保留宿主绑定配置，但把该文档后端标记 unavailable；重连重新拉取快照，不重放旧按键。
 
 相同 owner/id 的重试在定义相同时幂等；不同定义须显式 update。revision 不符返回 REVISION_CONFLICT 并要求重新 list，防止多个设置入口互相覆盖。组合键冲突返回已有绑定 ID 和作用域，不静默抢占。
 

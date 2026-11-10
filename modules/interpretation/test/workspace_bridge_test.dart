@@ -42,7 +42,7 @@ void main() {
       appInfo: FakeAppInfo(),
       windows: FakeWindows(),
     );
-    final request = {'version': 1, 'id': 'a', 'method': 'window.getState'};
+    final request = {'key': 'window.getState'};
     expect((await registry.dispatch('windowBridge', request))['ok'], true);
     expect(
       ((await registry.dispatch('logBridge', request))['error'] as Map)['code'],
@@ -50,10 +50,8 @@ void main() {
     );
     expect(
       (await registry.dispatch('echoBridge', {
-        'version': 1,
-        'id': 'b',
-        'method': 'invoke',
-        'params': [
+        'key': 'invoke',
+        'data': [
           null,
           {'text': '中文'},
         ],
@@ -74,12 +72,7 @@ void main() {
         windows: windows,
       );
       Future<Map<String, Object?>> call(String method, [Object? params]) =>
-          bridge.dispatch({
-            'version': 1,
-            'id': 'test',
-            'method': method,
-            'params': params,
-          });
+          bridge.dispatch({'key': method, 'data': params});
       expect((await call('app.info'))['result'], {
         'name': 'test',
         'platform': 'windows',

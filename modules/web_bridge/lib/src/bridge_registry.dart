@@ -56,24 +56,13 @@ class BridgeRegistry {
 
   Future<Map<String, Object?>> dispatch(String name, Object? input) async {
     Map<String, Object?> error(String code) => {
-      'version': 1,
-      'type': 'response',
-      'handlerName': name,
-      'id': input is Map && input['id'] is String ? input['id'] : null,
       'ok': false,
-      'error': {
-        'code': code,
-        'message': 'Bridge endpoint unavailable or mismatched',
-      },
+      'error': {'code': code, 'message': 'JavaScript handler unavailable'},
     };
     if (_disposed) return error('BRIDGE_CLOSED');
-    if (input is Map &&
-        input['handlerName'] != null &&
-        input['handlerName'] != name)
-      return error('HANDLER_MISMATCH');
     final dispatcher = _endpoints[name];
     if (dispatcher == null) return error('HANDLER_NOT_FOUND');
-    return {...await dispatcher.dispatch(input), 'handlerName': name};
+    return dispatcher.dispatch(input);
   }
 
   void dispose() {
