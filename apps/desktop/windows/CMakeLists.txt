@@ -55,6 +55,10 @@ add_subdirectory("runner")
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
+# JNI is a transitive dependency of the Android WebView implementation. The
+# Windows host uses WebView2, not a JVM. Avoid discovering an unrelated JDK
+# (which may also have a different architecture from this Windows target).
+set(CMAKE_DISABLE_FIND_PACKAGE_JNI TRUE)
 include(flutter/generated_plugins.cmake)
 
 

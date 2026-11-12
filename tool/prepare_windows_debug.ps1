@@ -15,7 +15,7 @@ if (-not (Test-Path (Join-Path $source 'apps/desktop/pubspec.yaml'))) {
 if ($source.TrimEnd('\') -ine $destinationPath) {
     # Copy source only; never overwrite local build caches or delete destination files.
     New-Item -ItemType Directory -Force -Path $destinationPath | Out-Null
-    & robocopy $source $destinationPath /E /XJ /R:1 /W:1 /NFL /NDL /NJH /NJS /XD .git .dart_tool build ephemeral .plugin_symlinks /XF .flutter-plugins-dependencies
+    & robocopy $source $destinationPath /E /XJ /R:1 /W:1 /NFL /NDL /NJH /NJS /XD .git .dart_tool build dist ephemeral .plugin_symlinks /XF .flutter-plugins-dependencies
     if ($LASTEXITCODE -ge 8) { throw "Source sync failed: robocopy exit $LASTEXITCODE" }
 }
 $nugetDirectory = Join-Path $env:USERPROFILE 'Documents/developments/nuget'

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -154,7 +155,7 @@ class _AssetWebViewState extends State<AssetWebView> {
         initialFile: DesktopWebRuntime.contentUri == null
             ? 'assets/web/index.html'
             : null,
-        initialUrlRequest: DesktopWebRuntime.contentUri == null
+        initialUrlRequest: Platform.isWindows || DesktopWebRuntime.contentUri == null
             ? null
             : URLRequest(url: WebUri(DesktopWebRuntime.contentUri.toString())),
         initialSettings: InAppWebViewSettings(
@@ -175,10 +176,20 @@ class _AssetWebViewState extends State<AssetWebView> {
               ? NavigationActionPolicy.ALLOW
               : NavigationActionPolicy.CANCEL;
         },
-        onWebViewCreated: (value) {
+        onWebViewCreated: (value) async {
           controller = value;
           for (final name in registry.names) {
             attach(name);
+          }
+          if (Platform.isWindows && DesktopWebRuntime.contentUri != null) {
+            try {
+              await value.loadUrl(urlRequest: URLRequest(
+                url: WebUri(DesktopWebRuntime.contentUri.toString()),
+              ));
+            } catch (error) {
+              debugPrint('WebView startup navigation failed: $error');
+              if (mounted) setState(() => failed = true);
+            }
           }
         },
         onLoadStart: (controller, url) {

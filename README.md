@@ -6,7 +6,7 @@ Windows Flutter 模块化工程骨架，包含本地 Asset Web 页面与双向�
 
 ## 启动 Windows 应用
 
-需要 Flutter 3.41.4 / Dart 3.11.1 或兼容 SDK，Visual Studio 的「使用 C++ 的桌面开发」组件、Windows SDK、NuGet CLI（加入 PATH），以及 Microsoft Edge WebView2 Runtime。
+构建基线为 Flutter 3.47.8 / Dart 3.13.7，另需 Visual Studio 的「使用 C++ 的桌面开发」组件、Windows SDK、NuGet CLI（加入 PATH），以及 Microsoft Edge WebView2 Runtime。当前锁定的 auto_route 使用了 Flutter 3.41.4 尚未提供的接口，不能继续使用旧版 SDK。
 
 如果工程位于 X: / Y: / UNC 共享盘，请先执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\run_windows.ps1`，在 C:\si 本地副本启动。下面的 Flutter 命令应在本地磁盘执行。
 
@@ -26,7 +26,54 @@ flutter run -d windows
 flutter build windows --release
 ```
 
-发布时分发整个 `build/windows/x64/runner/Release/`，包括插件 DLL、data 和 assets；目标机器需要安装 WebView2 Runtime。
+生成 exe 安装包及便携包请使用下面的打包入口。
+
+## Windows exe 打包（Intel/AMD x64 与 ARM64）
+
+支持分别生成 x64（Intel/AMD 64 位）及 ARM64 原生安装包。需要对应架构的 Flutter/Dart SDK、Visual Studio C++ 工具链（含目标架构的运行库）、NuGet，以及 [Inno Setup 6.3+](https://jrsoftware.org/isdl.php)。Flutter 根据 SDK 的架构选择目标，不能在同一个 SDK 中用参数切换架构；两种包由 CI 的独立构建机生成。Windows ARM64 也可通过 x64 模拟运行独立的 x64 Flutter SDK 来生成 x64 包。
+
+在本地磁盘的仓库根目录执行：
+
+```powershell
+# Intel/AMD Windows + x64 Flutter SDK
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\package_windows.ps1 -Architecture x64
+
+# ARM Windows + ARM64 Flutter SDK
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\package_windows.ps1 -Architecture arm64
+```
+
+共享盘工程请先运行 `tool/prepare_windows_debug.ps1`，再执行 `C:\si\tool\package_windows.ps1`。打包默认包含依赖安装、代码生成、Release 构建；已有对应架构的 Release 可加 `-SkipBuild` 仅重新打包（仍检查 PE 架构）。可用 `-IsccPath` 指定 ISCC.exe，用 `-OutputDirectory` 指定产物目录。只需便携包时加 `-PortableOnly`，无需 Inno Setup，也不会下载 WebView2 引导程序。
+
+产物在构建仓库的 `dist/windows/`，版本取自 `apps/desktop/pubspec.yaml`：
+
+- `simultaneous-interpreter-0.1.0+1-windows-x64-setup.exe` / `...-arm64-setup.exe`：单文件安装器，按当前用户安装，提供开始菜单、可选桌面快捷方式及卸载入口。
+- `...-portable.zip`：包含程序 exe、全部插件 DLL、VC++ 运行库及 data/assets；解压整个目录后运行 `simultaneous_interpreter.exe`，不能只复制其中的 exe。
+- `...sha256`：安装器及便携包的 SHA-256 校验值。
+
+x64 包要求 Windows 10 1809+；ARM64 包要求 Windows 11 ARM64。安装器内含 Microsoft WebView2 在线引导程序：缺少 Runtime 时联网安装，失败会阻止应用安装并提示重试。打包时需要联网获取该引导程序，并验证 Microsoft 数字签名；便携包使用前需自行安装 WebView2 Runtime。安装包当前未做代码签名，Windows 可能显示未知发布者。升级前请从系统托盘退出运行中的应用。
+
+`.github/workflows/windows.yml` 分别在 `windows-2022`（x64）和 `windows-11-arm`（ARM64）执行检查、构建及打包；在 Actions 的 Artifacts 下载对应架构产物。私有仓库需确认账号可使用 ARM runner，或替换为自己的 ARM64 runner。
+
+### 合并为自动选择架构的安装包
+
+打包时可添加 `-StartupUrl 'http://192.168.0.15:8081/interpreter'`，应用启动后会直接加载该地址；单架构脚本 `package_windows.ps1` 和统一脚本 `package_windows_universal.ps1` 均支持。参数只允许完整 HTTP/HTTPS URL，支持路径、查询参数和锚点；不允许用户名、密码或无效端口。未传入或传空字符串时，启动仍加载内置 assets 中的 HTML（原有 `WEB_ROOT` 设置仍有效）。显式在开发页选择 HTML 目录时以该目录为准。
+
+参数写入 exe 同目录的 `startup.json`（UTF-8，无 BOM），便携包和安装包都会携带。统一合并时请再次传入 `-StartupUrl`，它会统一覆盖两种架构的启动设置；不传参数即恢复默认 HTML。`-SkipBuild` 可以复用已支持该配置的新版应用，但旧版 exe 必须先重新构建。URL 访问失败时显示原有加载错误，不会悄悄切回本地 HTML。手动触发 GitHub Actions 时也可填写 `startup_url` 输入。
+
+用同一次源码构建出的、版本号和 build number 相同的两个便携 ZIP，生成一个包含两种原生程序的安装器：
+
+```powershell
+.\tool\package_windows_universal.ps1 `
+  -X64Package 'C:\si-x64\dist\windows\simultaneous-interpreter-0.1.0+1-windows-x64-portable.zip' `
+  -Arm64Package 'C:\si\dist\windows\simultaneous-interpreter-0.1.0+1-windows-arm64-portable.zip' `
+  -StartupUrl 'http://192.168.0.15:8081/interpreter'
+```
+
+需要 Inno Setup 6.3+；可通过 `-IsccPath` 指定编译器，通过 `-OutputDirectory` 指定输出目录。默认输出 `dist/windows/simultaneous-interpreter-0.1.0+1-windows-universal-setup.exe` 及 SHA-256 文件。添加 `-ValidateOnly` 仅解压和校验输入，不编译安装器。脚本核对 exe 内版本、全部 exe/DLL 的 PE 架构、AOT 快照架构及必要资源，拒绝版本不一致或架构混装的输入。
+
+用户只需下载并运行这一个 setup.exe。安装器通过系统架构检测选择内容：Intel/AMD Windows 安装到 `{app}\bin\x64`，Windows 11 ARM64 安装到 `{app}\bin\arm64`；开始菜单、桌面快捷方式和安装后启动均指向所选版本。ARM64 系统优先原生 ARM64，不会因为安装器进程处于模拟环境而误选 x64。32 位 Windows 和 Windows 10 ARM64 不受支持。
+
+安装器沿用同一 AppId、用户安装目录及卸载入口，可覆盖升级现有安装；升级前从托盘退出应用。它内含两套程序，文件会更大，安装时仅展开所选架构。WebView2 仍在缺少 Runtime 时通过内置引导程序联网安装。CI 在两个架构都构建成功后自动执行合并，下载名为 `simultaneous-interpreter-windows-universal` 的 Artifact 即可。
 
 ## 模块
 
@@ -96,7 +143,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\prepare_windows_d
 
 ## 开发前置页
 
+Release 隐藏业务页顶部“同传工作台”调试工具栏及底部 JS 调试状态（例如“尚未调用 JS”），WebView 占满内容区域。Debug 保留原有工具栏和状态展示。
+
 普通 F5 / flutter run 的 Debug 模式先显示“开发启动页”，点击“进入应用”打开业务首页。可填写包含 index.html 的目录，再启动本地静态服务进入业务；留空使用内置 demo。Release/Profile 自动启动默认服务并进入业务。自动测试可用 --dart-define=SKIP_DEV_PAGE=true 跳过。
+
+也可在启动页的“网页 URL”中输入完整的 HTTP/HTTPS 地址（例如 `http://localhost:5173`），点击“加载网页”或按回车，在应用内 WebView 中直接打开该页面，无需启动本地静态服务。支持路径、查询参数和锚点；地址格式错误会在输入框下提示，初始化失败可修改后重试。网页如需使用原生桥接，须自行接入桥接 SDK。导航范围仍限制为输入地址的同源页面。
 
 ## 关闭与后台运行
 
@@ -123,3 +174,7 @@ JS 创建窗口现在支持标题、尺寸、位置、初始置顶和 JSON data�
 ## 快捷键扩展设计（待实现）
 
 快捷键的作用域、捕获、注册/触发、冲突与生命周期见 [快捷键方案](docs/shortcuts.md)，配置模型见 [JSON Schema](docs/shortcut-binding.schema.json)。采用独立 shortcutBridge、Dart 配置协调器与 JS/Flutter 焦点适配器，后台热键由进程级托盘服务持有。当前为设计契约，相关 RPC 与系统热键尚未接入。
+
+Windows 页面支持 F5 / Ctrl+R 普通刷新，加载失败时也可重试。麦克风请求会显示来源与允许/拒绝弹窗，并查询 Windows 设备访问状态；系统拒绝时提供隐私设置入口。已修复 Windows 权限空回复崩溃；来源限制及流程见 [网页权限与刷新](docs/web-permissions-and-refresh.md)。
+
+本地 assets demo 顶部的“麦克风硬件检测”支持开始检测、输入电平、停止释放，以及“自动验证（2 秒后释放）”；不保存、上传或播放音频。请从默认本地工作台进入，开发启动页不填写在线 URL。

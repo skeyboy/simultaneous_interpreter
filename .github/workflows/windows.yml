@@ -1,21 +1,104 @@
 name: Windows validation
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      startup_url:
+        description: 'Initial HTTP/HTTPS page URL (empty loads bundled HTML)'
+        required: false
+        default: ''
+        type: string
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: x64
+            runner: windows-2022
+          - architecture: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.41.4'
+          flutter-version: '3.47.8'
           channel: stable
           cache: true
+          # The official Windows archive is x64; Flutter can bootstrap native ARM64 Dart.
+          architecture: x64
+          cache-key: flutter-windows-${{ matrix.architecture }}-3.47.8
+      - name: Select native ARM64 Dart SDK
+        if: matrix.architecture == 'arm64'
+        shell: pwsh
+        run: |
+          if ($env:PROCESSOR_ARCHITECTURE -ne 'ARM64') { throw 'An ARM64 runner is required.' }
+          $cache = Join-Path $env:FLUTTER_ROOT 'bin/cache'
+          $dart = Join-Path $cache 'dart-sdk/bin/dart.exe'
+          $version = (& $dart --version 2>&1 | Out-String)
+          if ($version -notmatch 'windows_arm64') {
+            # Invalidate only SDK/tool stamps; Flutter downloads its engine-matched ARM64 SDK.
+            foreach ($name in @('engine-dart-sdk.stamp', 'flutter_tools.stamp', 'flutter_tools.snapshot')) {
+              $file = Join-Path $cache $name
+              if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
+            }
+            & flutter --version
+            if ($LASTEXITCODE -ne 0) { throw 'ARM64 Flutter bootstrap failed.' }
+          }
+          $version = (& $dart --version 2>&1 | Out-String)
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch 'windows_arm64') { throw "Expected native ARM64 Dart: $version" }
+      - name: Install packaging tools
+        shell: pwsh
+        run: |
+          choco install innosetup --version=6.4.3 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+          if (-not (Get-Command nuget -ErrorAction SilentlyContinue)) {
+            $nugetDir = Join-Path $env:RUNNER_TEMP 'nuget'
+            New-Item -ItemType Directory -Force -Path $nugetDir | Out-Null
+            Invoke-WebRequest https://dist.nuget.org/win-x86-commandline/v6.12.1/nuget.exe -OutFile (Join-Path $nugetDir 'nuget.exe')
+            $nugetDir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          }
       - run: flutter pub get
       - run: dart run tool/generate.dart
       - run: dart run tool/check.dart
-      - run: flutter build windows --release
-        working-directory: apps/desktop
+      - name: Build installer and portable package
+        shell: pwsh
+        env:
+          STARTUP_URL: ${{ inputs.startup_url }}
+        run: ./tool/package_windows.ps1 -Architecture '${{ matrix.architecture }}' -StartupUrl $env:STARTUP_URL
       - uses: actions/upload-artifact@v4
         with:
-          name: simultaneous-interpreter-windows
-          path: apps/desktop/build/windows/x64/runner/Release/
+          name: simultaneous-interpreter-windows-${{ matrix.architecture }}
+          path: dist/windows/
+          if-no-files-found: error
+  universal:
+    needs: build
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: simultaneous-interpreter-windows-*
+          merge-multiple: true
+          path: build/windows-inputs
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --version=6.4.3 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+      - name: Build universal installer
+        shell: pwsh
+        env:
+          STARTUP_URL: ${{ inputs.startup_url }}
+        run: |
+          $x64 = @(Get-ChildItem build/windows-inputs/*-windows-x64-portable.zip -File)
+          $arm64 = @(Get-ChildItem build/windows-inputs/*-windows-arm64-portable.zip -File)
+          if ($x64.Count -ne 1 -or $arm64.Count -ne 1) { throw 'Expected one portable ZIP per architecture.' }
+          ./tool/package_windows_universal.ps1 -X64Package $x64[0].FullName -Arm64Package $arm64[0].FullName -StartupUrl $env:STARTUP_URL
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simultaneous-interpreter-windows-universal
+          path: dist/windows/
+          if-no-files-found: error

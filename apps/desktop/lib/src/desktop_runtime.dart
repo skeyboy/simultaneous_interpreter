@@ -2,20 +2,32 @@ import 'package:interpreter_logging/logging.dart';
 import 'dart:io';
 import 'package:interpreter_web_server/interpreter_web_server.dart';
 import 'package:interpreter_webview/interpreter_webview.dart';
+import 'web_page_url.dart';
 
-/// Host-owned initialization; the dev gate runs before binding a local server.
+/// Host-owned initialization for local files or a web URL.
 class DesktopRuntime {
   final LocalWebServer server = LocalWebServer();
   bool _webviewReady = false;
   bool _closed = false;
-  Future<void> start(String? folder) async {
-    AppLogger.instance.info('Starting local web runtime', source: 'runtime');
+  Future<void> _initialize() async {
     if (_closed) throw StateError('Runtime closed');
     if (!_webviewReady) {
       await DesktopWebRuntime.initialize();
       _webviewReady = true;
     }
     if (_closed) throw StateError('Runtime closed');
+  }
+
+  Future<void> startUrl(String address) async {
+    final uri = parseWebPageUrl(address);
+    await _initialize();
+    DesktopWebRuntime.contentUri = uri;
+    AppLogger.instance.info('Web URL ready', source: 'runtime');
+  }
+
+  Future<void> start(String? folder) async {
+    AppLogger.instance.info('Starting local web runtime', source: 'runtime');
+    await _initialize();
     const configured = String.fromEnvironment('WEB_ROOT');
     final bundled =
         '${File(Platform.resolvedExecutable).parent.path}/data/flutter_assets/assets/web';

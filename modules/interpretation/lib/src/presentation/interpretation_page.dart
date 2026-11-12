@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:interpreter_localization/interpreter_localization.dart';
 import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
@@ -37,7 +38,7 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
     final strings = Translations.of(context);
     final count = ref.watch(eventCountProvider);
     return Scaffold(
-      appBar: AppBar(
+      appBar: kReleaseMode ? null : AppBar(
         title: Text(strings.workspaceTitle),
         actions: [
           IconButton(
@@ -114,7 +115,7 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
           ),
         ],
       ),
-      bottomNavigationBar: Padding(
+      bottomNavigationBar: kReleaseMode ? null : Padding(
         padding: const EdgeInsets.all(8),
         child: Text(nativeResult),
       ),

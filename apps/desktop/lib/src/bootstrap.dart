@@ -9,6 +9,8 @@ import 'package:interpreter_core/interpreter_core.dart';
 import 'package:interpreter_interpretation/interpreter_interpretation.dart';
 import 'package:interpreter_localization/interpreter_localization.dart';
 import 'desktop_runtime.dart';
+import 'startup_page.dart';
+import 'package:flutter/foundation.dart';
 import '../di.dart';
 import 'app.dart';
 import 'platform/windows/native_desktop_windows.dart';
@@ -48,6 +50,15 @@ Future<void> bootstrap() async {
   });
   final windows = getIt<DesktopWindows>();
   final context = await windows.getContext();
+  String? startupUrl;
+  Object? startupError;
+  if (context['role'] != 'logs' && !kDebugMode) {
+    try {
+      startupUrl = await readStartupUrl();
+    } catch (error) {
+      startupError = error;
+    }
+  }
   logger.info(
     'Window started',
     source: 'startup',
@@ -74,7 +85,10 @@ Future<void> bootstrap() async {
             )
           : TranslationProvider(
               child: InterpreterApp(
+                startupUrl: startupUrl,
+                startupError: startupError,
                 onStart: runtime.start,
+                onStartUrl: runtime.startUrl,
                 onOpenLogs: () async {
                   await windows.openLogs();
                 },

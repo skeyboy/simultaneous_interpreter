@@ -12,10 +12,14 @@ class InterpreterApp extends StatefulWidget {
     super.key,
     this.startupError,
     this.onStart,
+    this.onStartUrl,
+    this.startupUrl,
     this.onOpenLogs,
   });
   final Future<void> Function()? onOpenLogs;
   final Object? startupError;
+  final String? startupUrl;
+  final Future<void> Function(String url)? onStartUrl;
   final Future<void> Function(String? folder)? onStart;
   @override
   State<InterpreterApp> createState() => _InterpreterAppState();
@@ -33,17 +37,28 @@ class _InterpreterAppState extends State<InterpreterApp> {
   void initState() {
     super.initState();
     startupError = widget.startupError;
-    if (entered && widget.onStart != null) _start(null);
+    if (widget.startupUrl != null) {
+      entered = true;
+      _start(null, url: widget.startupUrl);
+    } else if (entered && widget.onStart != null) {
+      _start(null);
+    }
   }
 
-  Future<void> _start(String? folder) async {
+  Future<void> _start(String? folder, {String? url}) async {
     if (starting) return;
     setState(() {
       starting = true;
       startupError = widget.startupError;
     });
     try {
-      if (widget.startupError == null) await widget.onStart?.call(folder);
+      if (widget.startupError == null) {
+        if (url == null) {
+          await widget.onStart?.call(folder);
+        } else {
+          await widget.onStartUrl?.call(url);
+        }
+      }
       if (!mounted) return;
       setState(() {
         entered = true;
@@ -91,6 +106,7 @@ class _InterpreterAppState extends State<InterpreterApp> {
         theme: theme,
         home: DeveloperStartPage(
           onEnter: _start,
+          onLoadUrl: widget.onStartUrl == null ? null : (url) => _start(null, url: url),
           onOpenLogs: widget.onOpenLogs == null ? null : _openLogs,
           busy: starting,
           errorText: startupError?.toString(),

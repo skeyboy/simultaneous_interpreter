@@ -1,5 +1,7 @@
 # desktop 宿主
 
+Windows x64 / ARM64 的 exe 安装器与便携包入口为仓库根目录 `tool/package_windows.ps1`，用法及依赖见[打包说明](../../README.md#windows-exe-打包intelamd-x64-与-arm64)。
+
 此目录是 Windows Flutter 应用入口，依赖 workspace 根目录的 packages 和 lockfile。请从仓库根目录安装依赖、生成和检查，再从此目录启动：
 
 ```powershell

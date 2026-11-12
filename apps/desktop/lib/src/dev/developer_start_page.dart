@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../web_page_url.dart';
 
 class DeveloperStartPage extends StatefulWidget {
   const DeveloperStartPage({
@@ -7,8 +8,10 @@ class DeveloperStartPage extends StatefulWidget {
     this.busy = false,
     this.errorText,
     this.onOpenLogs,
+    this.onLoadUrl,
   });
   final VoidCallback? onOpenLogs;
+  final ValueChanged<String>? onLoadUrl;
   final ValueChanged<String?> onEnter;
   final bool busy;
   final String? errorText;
@@ -18,9 +21,17 @@ class DeveloperStartPage extends StatefulWidget {
 
 class _DeveloperStartPageState extends State<DeveloperStartPage> {
   final directory = TextEditingController();
+  final url = TextEditingController();
+  final urlForm = GlobalKey<FormState>();
+  void loadUrl() {
+    if (!widget.busy && widget.onLoadUrl != null && urlForm.currentState!.validate()) {
+      widget.onLoadUrl!(url.text.trim());
+    }
+  }
   @override
   void dispose() {
     directory.dispose();
+    url.dispose();
     super.dispose();
   }
 
@@ -52,6 +63,21 @@ class _DeveloperStartPageState extends State<DeveloperStartPage> {
                     hintText: '留空使用内置 demo，支持绝对目录路径',
                   ),
                 ),
+                if (widget.onLoadUrl != null) ...[
+                  const SizedBox(height: 16),
+                  Form(key: urlForm, child: TextFormField(
+                    key: const ValueKey('web-url'), controller: url,
+                    enabled: !widget.busy, textInputAction: TextInputAction.go,
+                    decoration: const InputDecoration(labelText: '网页 URL'),
+                    validator: (value) {
+                      try { parseWebPageUrl(value ?? ''); return null; }
+                      on FormatException catch (error) { return error.message; }
+                    },
+                    onFieldSubmitted: (_) => loadUrl(),
+                  )),
+                  FilledButton(key: const ValueKey('load-web-url'),
+                    onPressed: widget.busy ? null : loadUrl, child: const Text('加载网页')),
+                ],
                 if (widget.errorText != null) ...[
                   const SizedBox(height: 12),
                   SelectableText(

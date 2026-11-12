@@ -3,8 +3,42 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:interpreter_localization/interpreter_localization.dart';
 import 'package:simultaneous_interpreter/src/app.dart';
+import 'package:simultaneous_interpreter/src/dev/developer_start_page.dart';
 
 void main() {
+  testWidgets(
+    'packaged URL uses the manual URL callback before showing the page',
+    (tester) async {
+      final pending = Completer<void>();
+      var localCalls = 0;
+      final addresses = <String>[];
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: InterpreterApp(
+            startupUrl: 'https://translate-dev.pnuts.ai/interpreter',
+            onStart: (_) async {
+              localCalls++;
+            },
+            onStartUrl: (url) {
+              addresses.add(url);
+              return pending.future;
+            },
+          ),
+        ),
+      );
+      expect(addresses, ['https://translate-dev.pnuts.ai/interpreter']);
+      expect(localCalls, 0);
+      expect(find.byType(DeveloperStartPage), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      pending.completeError(StateError('URL startup failed'));
+      await tester.pumpAndSettle();
+      expect(localCalls, 0);
+      expect(find.byType(DeveloperStartPage), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets(
     'debug gate precedes app startup and enters the normal startup branch',
     (tester) async {
