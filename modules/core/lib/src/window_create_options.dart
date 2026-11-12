@@ -3,7 +3,7 @@ import 'dart:convert';
 /// Window bounds are physical pixels; data is a per-window JSON snapshot.
 class WindowCreateOptions {
   const WindowCreateOptions({
-    this.title = '译员同传 - 副窗口',
+    this.title = 'Simultaneous Interpreter · Secondary window',
     this.width = 1100,
     this.height = 720,
     this.x,
@@ -39,7 +39,9 @@ class WindowCreateOptions {
       return value.toInt();
     }
 
-    final title = input.containsKey('title') ? input['title'] : '译员同传 - 副窗口';
+    final title = input.containsKey('title')
+        ? input['title']
+        : 'Simultaneous Interpreter · Secondary window';
     if (title is! String ||
         title.trim().isEmpty ||
         title.length > 128 ||

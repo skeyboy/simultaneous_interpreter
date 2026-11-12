@@ -1,3 +1,3 @@
 import 'src/bootstrap.dart';
 
-Future<void> main() => bootstrap();
+Future<void> main(List<String> arguments) => bootstrap(arguments);

@@ -1,15 +1,28 @@
+import 'package:interpreter_localization/interpreter_localization.dart';
 import 'package:interpreter_logging/logging.dart';
 import 'package:flutter/services.dart';
 import 'package:interpreter_core/interpreter_core.dart';
 
 class NativeDesktopWindows implements DesktopWindows {
-  static void installExitHandler(Future<void> Function() prepareExit) {
+  static void installExitHandler(
+    Future<void> Function() prepareExit, {
+    required Future<Map<String, Object?>> Function() confirmClose,
+  }) {
     _channel.setMethodCallHandler((call) async {
+      if (call.method == 'confirmClose') return confirmClose();
       if (call.method != 'prepareExit') throw MissingPluginException();
       await prepareExit();
       return null;
     });
   }
+
+  static Future<void> updateLocalizedStrings() =>
+      _channel.invokeMethod<void>('setLocalizedStrings', {
+        'appTitle': t.appTitle,
+        'logsTitle': t.logs.title,
+        'showMain': t.native.showMain,
+        'exit': t.native.exit,
+      });
 
   static const _channel = MethodChannel('interpreter/windows');
   Future<Map<String, Object?>> _invoke(String method, [Object? args]) async {
@@ -44,6 +57,13 @@ class NativeDesktopWindows implements DesktopWindows {
   @override
   Future<Map<String, Object?>> setAlwaysOnTop(bool enabled) =>
       _invoke('setAlwaysOnTop', enabled);
+  @override
+  Future<Map<String, Object?>> setSize(WindowSizeOptions options) => _invoke(
+    'setWindowSize',
+    WindowSizeOptions.fromJson(options.toJson()).toJson(),
+  );
+  @override
+  Future<void> startDragging() => _channel.invokeMethod<void>('startDragging');
   @override
   Future<Map<String, Object?>> getState() => _invoke('getState');
   @override

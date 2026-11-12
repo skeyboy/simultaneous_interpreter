@@ -1,6 +1,9 @@
 #include "flutter_window.h"
 
 #include <algorithm>
+#include <windowsx.h>
+#include <shellapi.h>
+#include <winrt/Windows.Devices.Enumeration.h>
 #include "utils.h"
 #include <flutter/standard_method_codec.h>
 #include <flutter/method_result_functions.h>
@@ -10,6 +13,57 @@ void FlutterWindow::ConfigureWindowChannel() {
       flutter_controller_->engine()->messenger(), "interpreter/windows",
       &flutter::StandardMethodCodec::GetInstance());
   window_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "microphone.accessStatus") {
+      std::string status = "unspecified";
+      try {
+        using namespace winrt::Windows::Devices::Enumeration;
+        const auto access = DeviceAccessInformation::CreateFromDeviceClass(DeviceClass::AudioCapture);
+        switch (access.CurrentStatus()) {
+          case DeviceAccessStatus::Allowed: status = "allowed"; break;
+          case DeviceAccessStatus::DeniedByUser: status = "deniedByUser"; break;
+          case DeviceAccessStatus::DeniedBySystem: status = "deniedBySystem"; break;
+          default: break;
+        }
+      } catch (const winrt::hresult_error&) {
+        // Advisory query: unknown is never reported as a grant.
+      }
+      result->Success(flutter::EncodableValue(status));
+      return;
+    }
+    if (call.method_name() == "microphone.openSettings") {
+      const auto opened = reinterpret_cast<INT_PTR>(::ShellExecuteW(
+          GetHandle(), L"open", L"ms-settings:privacy-microphone", nullptr, nullptr, SW_SHOWNORMAL));
+      if (opened <= 32) result->Error("SETTINGS_UNAVAILABLE", "Cannot open microphone privacy settings");
+      else result->Success();
+      return;
+    }
+    if (call.method_name() == "setLocalizedStrings") {
+      const auto* labels = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+      if (!labels) { result->Error("INVALID_ARGUMENT", "Expected localization labels"); return; }
+      auto text = [labels](const char* key) -> std::wstring {
+        const auto it = labels->find(flutter::EncodableValue(key));
+        if (it == labels->end()) return {};
+        const auto* value = std::get_if<std::string>(&it->second);
+        if (!value || value->empty() || value->size() > 1024) return {};
+        const int length = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value->data(), static_cast<int>(value->size()), nullptr, 0);
+        if (length <= 0) return {};
+        std::wstring decoded(length, L'\0');
+        ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value->data(), static_cast<int>(value->size()), decoded.data(), length);
+        return decoded;
+      };
+      const auto app = text("appTitle"), logs = text("logsTitle"), show = text("showMain"), exit = text("exit");
+      if (app.empty() || logs.empty() || show.empty() || exit.empty()) {
+        result->Error("INVALID_ARGUMENT", "Missing localization label"); return;
+      }
+      if (root_ == this) {
+        ::SetWindowTextW(GetHandle(), app.c_str());
+        if (tray_) tray_->SetLabels(app, show, exit);
+      } else if (log_viewer_) {
+        ::SetWindowTextW(GetHandle(), logs.c_str());
+      }
+      result->Success();
+      return;
+    }
 #ifndef NDEBUG
     if (call.method_name() == "debug.exitApplication") {
       result->Success();
@@ -60,6 +114,59 @@ void FlutterWindow::ConfigureWindowChannel() {
       state[flutter::EncodableValue("data")] = initial_data_;
       state[flutter::EncodableValue("role")] = flutter::EncodableValue(log_viewer_ ? "logs" : "business");
       result->Success(flutter::EncodableValue(state));
+    } else if (call.method_name() == "startDragging") {
+      if (closing_ || backgrounded_) { result->Error("BRIDGE_CLOSED", "Window unavailable"); return; }
+      // Start the native move loop after replying, so the platform channel is free.
+      POINT cursor{};
+      if (!::GetCursorPos(&cursor) || !(::GetAsyncKeyState(VK_LBUTTON) & 0x8000)) {
+        result->Success(); return;
+      }
+      ::ReleaseCapture();
+      result->Success();
+      ::PostMessageW(GetHandle(), WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(cursor.x, cursor.y));
+    } else if (call.method_name() == "setWindowSize") {
+      if (closing_) { result->Error("BRIDGE_CLOSED", "Window is closing"); return; }
+      const auto* options = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+      if (!options || std::any_of(options->begin(), options->end(), [](const auto& entry) {
+        const auto* key = std::get_if<std::string>(&entry.first);
+        return !key || (*key != "width" && *key != "height" && *key != "mode" && *key != "resizable" && *key != "x" && *key != "y");
+      })) { result->Error("INVALID_ARGUMENT", "Expected optional width, height, mode and resizable"); return; }
+      std::optional<bool> floating;
+      const auto mode_entry = options->find(flutter::EncodableValue("mode"));
+      if (mode_entry != options->end()) {
+        const auto* mode = std::get_if<std::string>(&mode_entry->second);
+        if (!mode || (*mode != "normal" && *mode != "floating")) {
+          result->Error("INVALID_ARGUMENT", "Invalid mode"); return;
+        }
+        floating = *mode == "floating";
+      }
+      std::optional<bool> resizable;
+      const auto resize_entry = options->find(flutter::EncodableValue("resizable"));
+      if (resize_entry != options->end()) {
+        const auto* value = std::get_if<bool>(&resize_entry->second);
+        if (!value) { result->Error("INVALID_ARGUMENT", "resizable must be bool"); return; }
+        resizable = *value;
+      }
+      auto dimension = [options](const char* key, int minimum, int maximum, std::optional<int>& value) {
+        const auto entry = options->find(flutter::EncodableValue(key));
+        if (entry == options->end()) return true;
+        int64_t number = 0;
+        if (const auto* integer32 = std::get_if<int32_t>(&entry->second)) number = *integer32;
+        else if (const auto* integer64 = std::get_if<int64_t>(&entry->second)) number = *integer64;
+        else return false;
+        if (number < minimum || number > maximum) return false;
+        value = static_cast<int>(number);
+        return true;
+      };
+      std::optional<int> width, height, x, y;
+      const bool target_floating = floating.value_or(presentation_.floating());
+      if (!dimension("width", target_floating ? 160 : 320, 4096, width) ||
+          !dimension("height", 120, 2160, height) ||
+          !dimension("x", -32768, 32767, x) || !dimension("y", -32768, 32767, y)) {
+        result->Error("INVALID_ARGUMENT", "Invalid window size"); return;
+      }
+      if (!SetWindowSize(width, height, floating, resizable, x, y)) { result->Error("WINDOW_ERROR", "Configure window failed"); return; }
+      result->Success(WindowState());
     } else if (call.method_name() == "setAlwaysOnTop") {
       const auto* enabled = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
       if (!enabled) { result->Error("INVALID_ARGUMENT", "Expected bool"); return; }
@@ -120,7 +227,7 @@ void FlutterWindow::ConfigureWindowChannel() {
           !number("x", 80, -32768, 32767, x) || !number("y", 80, -32768, 32767, y)) {
         result->Error("INVALID_ARGUMENT", "Invalid window bounds"); return;
       }
-      std::wstring title = L"\u8bd1\u5458\u540c\u4f20 - \u526f\u7a97\u53e3";
+      std::wstring title = L"Simultaneous Interpreter - Secondary window";
       if (const auto* value = get("title")) {
         auto text = std::get_if<std::string>(value);
         if (!text || text->empty() || text->find('\0') != std::string::npos) {
@@ -149,7 +256,7 @@ void FlutterWindow::ConfigureWindowChannel() {
       }
       if (opening_logs) {
         root_->log_window_ = child.get();
-        ::SetWindowTextW(child->GetHandle(), L"\u8bd1\u5458\u540c\u4f20 - \u65e5\u5fd7");
+        ::SetWindowTextW(child->GetHandle(), L"Simultaneous Interpreter - Logs");
       }
       child->SetQuitOnClose(false);
       const auto state = child->WindowState();
@@ -165,13 +272,34 @@ flutter::EncodableValue FlutterWindow::WindowState() {
   using flutter::EncodableValue;
   RECT bounds{};
   ::GetWindowRect(GetHandle(), &bounds);
+  RECT client{};
+  ::GetClientRect(GetHandle(), &client);
+  const UINT dpi = ::GetDpiForWindow(GetHandle());
+#ifndef NDEBUG
+  MONITORINFO monitor{sizeof(MONITORINFO)};
+  ::GetMonitorInfo(::MonitorFromWindow(GetHandle(), MONITOR_DEFAULTTONEAREST), &monitor);
+#endif
   const int length = ::GetWindowTextLengthW(GetHandle());
   std::wstring title(length + 1, L'\0');
   ::GetWindowTextW(GetHandle(), title.data(), length + 1);
   return EncodableValue(flutter::EncodableMap{
+#ifndef NDEBUG
+    {EncodableValue("debugGeometry"), EncodableValue(flutter::EncodableMap{
+      {EncodableValue("dpi"), EncodableValue(static_cast<int32_t>(dpi))},
+      {EncodableValue("workLeft"), EncodableValue(monitor.rcWork.left)},
+      {EncodableValue("workTop"), EncodableValue(monitor.rcWork.top)},
+      {EncodableValue("workRight"), EncodableValue(monitor.rcWork.right)},
+      {EncodableValue("workBottom"), EncodableValue(monitor.rcWork.bottom)},
+    })},
+#endif
     {EncodableValue("title"), EncodableValue(Utf8FromUtf16(title.c_str()))},
     {EncodableValue("width"), EncodableValue(static_cast<int32_t>(bounds.right - bounds.left))},
     {EncodableValue("height"), EncodableValue(static_cast<int32_t>(bounds.bottom - bounds.top))},
+    {EncodableValue("clientWidth"), EncodableValue(::MulDiv(client.right, 96, dpi))},
+    {EncodableValue("clientHeight"), EncodableValue(::MulDiv(client.bottom, 96, dpi))},
+    {EncodableValue("mode"), EncodableValue(presentation_.floating() ? "floating" : "normal")},
+    {EncodableValue("titleBarVisible"), EncodableValue((::GetWindowLongPtr(GetHandle(), GWL_STYLE) & WS_CAPTION) != 0)},
+    {EncodableValue("resizable"), EncodableValue((::GetWindowLongPtr(GetHandle(), GWL_STYLE) & WS_THICKFRAME) != 0)},
     {EncodableValue("x"), EncodableValue(static_cast<int32_t>(bounds.left))},
     {EncodableValue("y"), EncodableValue(static_cast<int32_t>(bounds.top))},
     {EncodableValue("id"), EncodableValue(static_cast<int64_t>(reinterpret_cast<intptr_t>(GetHandle())))},
@@ -180,6 +308,40 @@ flutter::EncodableValue FlutterWindow::WindowState() {
   });
 }
 
+
+void FlutterWindow::ConfirmClose() {
+  if (closing_ || backgrounded_ || close_confirmation_pending_) return;
+  if (skip_close_confirmation_) {
+    HideToTray();
+    return;
+  }
+  if (!window_channel_) return;
+  close_confirmation_pending_ = true;
+  window_channel_->InvokeMethod("confirmClose", nullptr,
+    std::make_unique<flutter::MethodResultFunctions<flutter::EncodableValue>>(
+      [this](const auto* value) {
+        close_confirmation_pending_ = false;
+        if (closing_) return;
+        const auto* decision = value ? std::get_if<flutter::EncodableMap>(value) : nullptr;
+        if (!decision) return;
+        const auto action = decision->find(flutter::EncodableValue("action"));
+        if (action == decision->end()) return;
+        const auto* name = std::get_if<std::string>(&action->second);
+        if (!name) return;
+        if (*name == "exit") PrepareClose();
+        else if (*name == "hide") {
+          HideToTray();
+          // Remember only successful hides, never cancellation or application exit.
+          const auto skip = decision->find(flutter::EncodableValue("skipConfirmation"));
+          if (backgrounded_ && skip != decision->end()) {
+            const auto* enabled = std::get_if<bool>(&skip->second);
+            skip_close_confirmation_ = enabled && *enabled;
+          }
+        }
+      },
+      [this](const auto&, const auto&, const auto*) { close_confirmation_pending_ = false; },
+      [this]() { close_confirmation_pending_ = false; }));
+}
 
 void FlutterWindow::PrepareClose() {
   if (closing_) return;

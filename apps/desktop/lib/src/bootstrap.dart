@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:interpreter_logging/interpreter_logging.dart';
 import 'platform/windows/native_log_transport.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:interpreter_core/interpreter_core.dart';
 import 'package:interpreter_interpretation/interpreter_interpretation.dart';
@@ -13,9 +14,12 @@ import 'startup_page.dart';
 import 'package:flutter/foundation.dart';
 import '../di.dart';
 import 'app.dart';
+import 'close_confirmation.dart';
+import 'global_window_drag.dart';
+import 'dev/tray_close_smoke_test.dart';
 import 'platform/windows/native_desktop_windows.dart';
 
-Future<void> bootstrap() async {
+Future<void> bootstrap([List<String> arguments = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
   await LocaleSettings.useDeviceLocale();
   configureDependencies();
@@ -40,14 +44,17 @@ Future<void> bootstrap() async {
     return false;
   };
   final runtime = DesktopRuntime();
+  final closeConfirmation = CloseConfirmationController();
+  installTrayCloseSmokeTest(closeConfirmation, arguments);
   NativeDesktopWindows.installExitHandler(() async {
+    closeConfirmation.finish('cancel');
     logger.info('Window preparing to exit', source: 'lifecycle');
     await logger.flush();
     // Unmount WebViews while their engines/texture registrars are still alive.
     runApp(const SizedBox.shrink());
     await WidgetsBinding.instance.endOfFrame;
     await runtime.dispose();
-  });
+  }, confirmClose: closeConfirmation.request);
   final windows = getIt<DesktopWindows>();
   final context = await windows.getContext();
   String? startupUrl;
@@ -59,6 +66,20 @@ Future<void> bootstrap() async {
       startupError = error;
     }
   }
+  Future<void> updateNativeLocale() async {
+    try {
+      await NativeDesktopWindows.updateLocalizedStrings();
+    } catch (error) {
+      logger.warning(
+        'Could not update native localization',
+        source: 'localization',
+        data: '$error',
+      );
+    }
+  }
+
+  await updateNativeLocale();
+  LocaleSettings.getLocaleStream().listen((_) => updateNativeLocale());
   logger.info(
     'Window started',
     source: 'startup',
@@ -69,31 +90,46 @@ Future<void> bootstrap() async {
     },
   );
   runApp(
-    ProviderScope(
-      overrides: [
-        appInfoProvider.overrideWithValue(getIt<AppInfo>()),
-        desktopWindowsProvider.overrideWithValue(getIt<DesktopWindows>()),
-      ],
-      child: context['role'] == 'logs'
-          ? MaterialApp(
-              title: '译员同传 · 日志',
-              theme: ThemeData(
-                colorSchemeSeed: const Color(0xff3158ad),
-                useMaterial3: true,
+    GlobalWindowDrag(
+      onStart: windows.startDragging,
+      child: ProviderScope(
+        overrides: [
+          appInfoProvider.overrideWithValue(getIt<AppInfo>()),
+          desktopWindowsProvider.overrideWithValue(getIt<DesktopWindows>()),
+        ],
+        child: context['role'] == 'logs'
+            ? TranslationProvider(
+                child: Builder(
+                  builder: (context) => MaterialApp(
+                    title: Translations.of(context).logs.title,
+                    locale: TranslationProvider.of(context).flutterLocale,
+                    supportedLocales: AppLocaleUtils.supportedLocales,
+                    localizationsDelegates:
+                        GlobalMaterialLocalizations.delegates,
+                    theme: ThemeData(
+                      brightness: Brightness.dark,
+                      colorSchemeSeed: const Color(0xff3158ad),
+                      useMaterial3: true,
+                    ),
+                    home: LogViewerPage(logger: logger),
+                  ),
+                ),
+              )
+            : TranslationProvider(
+                child: InterpreterApp(
+                  startupUrl: startupUrl,
+                  startupError: startupError,
+                  closeConfirmation: context['isMain'] == true
+                      ? closeConfirmation
+                      : null,
+                  onStart: runtime.start,
+                  onStartUrl: runtime.startUrl,
+                  onOpenLogs: () async {
+                    await windows.openLogs();
+                  },
+                ),
               ),
-              home: LogViewerPage(logger: logger),
-            )
-          : TranslationProvider(
-              child: InterpreterApp(
-                startupUrl: startupUrl,
-                startupError: startupError,
-                onStart: runtime.start,
-                onStartUrl: runtime.startUrl,
-                onOpenLogs: () async {
-                  await windows.openLogs();
-                },
-              ),
-            ),
+      ),
     ),
   );
   await runLogSmokeTest(logger, windows, context);

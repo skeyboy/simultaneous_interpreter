@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:interpreter_localization/interpreter_localization.dart';
 import '../router.dart';
+import 'close_confirmation.dart';
 
 class InterpreterApp extends StatefulWidget {
   const InterpreterApp({
@@ -15,12 +16,14 @@ class InterpreterApp extends StatefulWidget {
     this.onStartUrl,
     this.startupUrl,
     this.onOpenLogs,
+    this.closeConfirmation,
   });
+  final CloseConfirmationController? closeConfirmation;
   final Future<void> Function()? onOpenLogs;
   final Object? startupError;
-  final String? startupUrl;
-  final Future<void> Function(String url)? onStartUrl;
   final Future<void> Function(String? folder)? onStart;
+  final Future<void> Function(String url)? onStartUrl;
+  final String? startupUrl;
   @override
   State<InterpreterApp> createState() => _InterpreterAppState();
 }
@@ -97,16 +100,23 @@ class _InterpreterAppState extends State<InterpreterApp> {
   Widget build(BuildContext context) {
     final strings = Translations.of(context);
     final theme = ThemeData(
+      brightness: Brightness.dark,
       colorSchemeSeed: const Color(0xff3158ad),
       useMaterial3: true,
     );
     if (!entered) {
       return MaterialApp(
+        builder: widget.closeConfirmation?.build,
+        locale: TranslationProvider.of(context).flutterLocale,
+        supportedLocales: AppLocaleUtils.supportedLocales,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         title: strings.appTitle,
         theme: theme,
         home: DeveloperStartPage(
           onEnter: _start,
-          onLoadUrl: widget.onStartUrl == null ? null : (url) => _start(null, url: url),
+          onLoadUrl: widget.onStartUrl == null
+              ? null
+              : (url) => _start(null, url: url),
           onOpenLogs: widget.onOpenLogs == null ? null : _openLogs,
           busy: starting,
           errorText: startupError?.toString(),
@@ -115,12 +125,20 @@ class _InterpreterAppState extends State<InterpreterApp> {
     }
     if (starting) {
       return MaterialApp(
+        builder: widget.closeConfirmation?.build,
+        locale: TranslationProvider.of(context).flutterLocale,
+        supportedLocales: AppLocaleUtils.supportedLocales,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: theme,
         home: const Scaffold(body: Center(child: CircularProgressIndicator())),
       );
     }
     if (startupError != null) {
       return MaterialApp(
+        builder: widget.closeConfirmation?.build,
+        locale: TranslationProvider.of(context).flutterLocale,
+        supportedLocales: AppLocaleUtils.supportedLocales,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: theme,
         home: Scaffold(
           body: Center(
@@ -132,6 +150,7 @@ class _InterpreterAppState extends State<InterpreterApp> {
       );
     }
     return MaterialApp.router(
+      builder: widget.closeConfirmation?.build,
       title: strings.appTitle,
       theme: theme,
       locale: TranslationProvider.of(context).flutterLocale,

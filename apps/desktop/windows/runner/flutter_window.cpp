@@ -18,6 +18,11 @@ bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
     return false;
   }
+  // Position the main window before creating the engine / showing its first
+  // frame. Secondary windows retain their explicitly configured placement.
+  if (root_ == this && !WindowPresentation::PositionInitialWindow(GetHandle())) {
+    return false;
+  }
 
   RECT frame = GetClientArea();
 
@@ -100,7 +105,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (message == WM_CLOSE ||
       (message == WM_SYSCOMMAND && (wparam & 0xfff0) == SC_CLOSE)) {
     if (!closing_) {
-      if (root_ == this) HideToTray();
+      if (root_ == this) ConfirmClose();
       else PrepareClose();
     }
     return 0;

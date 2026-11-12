@@ -40,7 +40,7 @@ bool TrayIcon::Initialize() {
   data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
   data.uCallbackMessage = kCallback;
   data.hIcon = ::LoadIconW(::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON));
-  wcscpy_s(data.szTip, L"\u8bd1\u5458\u540c\u4f20");
+  wcsncpy_s(data.szTip, title_.c_str(), _TRUNCATE);
   available_ = ::Shell_NotifyIconW(NIM_ADD, &data) != FALSE;
   if (available_) {
     data.uVersion = NOTIFYICON_VERSION_4;
@@ -48,6 +48,15 @@ bool TrayIcon::Initialize() {
     // A valid legacy icon is still usable if setting version 4 fails.
   }
   return available_;
+}
+void TrayIcon::SetLabels(const std::wstring& title, const std::wstring& show, const std::wstring& exit) {
+  title_ = title; show_ = show; exit_label_ = exit;
+  if (!available_) return;
+  NOTIFYICONDATAW data{};
+  data.cbSize = sizeof(data); data.hWnd = window_; data.uID = 1;
+  data.uFlags = NIF_TIP | NIF_SHOWTIP;
+  wcsncpy_s(data.szTip, title_.c_str(), _TRUNCATE);
+  ::Shell_NotifyIconW(NIM_MODIFY, &data);
 }
 void TrayIcon::Remove() {
   if (!available_) return;
@@ -74,9 +83,9 @@ bool TrayIcon::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
     if (point.x == -1 && point.y == -1) ::GetCursorPos(&point);
     HMENU menu = ::CreatePopupMenu();
     if (!menu) return true;
-    ::AppendMenuW(menu, MF_STRING, 1, L"\u663e\u793a\u4e3b\u7a97\u53e3");
+    ::AppendMenuW(menu, MF_STRING, 1, show_.c_str());
     ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    ::AppendMenuW(menu, MF_STRING, 2, L"\u9000\u51fa\u5e94\u7528");
+    ::AppendMenuW(menu, MF_STRING, 2, exit_label_.c_str());
     ::SetForegroundWindow(window_);
     const UINT choice = ::TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
                                           point.x, point.y, window_, nullptr);

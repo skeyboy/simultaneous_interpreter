@@ -29,6 +29,9 @@ $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
 $result | ConvertTo-Json
 Write-Host "Process exit: $processExit; report: $report"
 if (-not $result.passed -or $processExit -ne 0) { throw 'Tray integration failed.' }
+if ((Get-Content -LiteralPath "$report.out.log" -Raw) -notmatch 'TRAY_CLOSE_CONFIRMATION_SMOKE_TEST: passed') {
+    throw 'The main-window confirmation path was not exercised.'
+}
 
 
 if ($VerifyWindowBridge) {

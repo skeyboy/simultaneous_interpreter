@@ -12,6 +12,7 @@
 
 #include "win32_window.h"
 #include "tray_icon.h"
+#include "window_presentation.h"
 
 // Native window hosting an independent Flutter engine and document session.
 class FlutterWindow : public Win32Window {
@@ -32,6 +33,15 @@ class FlutterWindow : public Win32Window {
   bool backgrounded_ = false;
   bool closing_ = false;
   bool destroying_ = false;
+  bool close_confirmation_pending_ = false;
+  bool skip_close_confirmation_ = false;
+  WindowPresentation presentation_;
+  bool SetWindowSize(std::optional<int> width, std::optional<int> height,
+                     std::optional<bool> floating, std::optional<bool> resizable,
+                     std::optional<int> x, std::optional<int> y) {
+    return presentation_.SetSize(GetHandle(), width, height, floating, resizable, x, y);
+  }
+  void ConfirmClose();
   void PrepareClose();
   void HideToTray();
   void RestoreFromTray();
