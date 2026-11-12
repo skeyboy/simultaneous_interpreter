@@ -152,14 +152,14 @@
   },
   "microphonePermission": {
     "title": "マイクの使用許可",
-    "blockedTitle": "Windows でマイクへのアクセスがブロックされています",
-    "request": "$origin が通訳用の音声取得のためマイクへのアクセスを求めています。",
-    "blockedDescription": "Windows がマイクへのアクセスをブロックしています。プライバシー設定でマイクへのアクセスとデスクトップアプリのアクセスを確認し、Web ページから再試行してください。",
-    "description": "今回の Web リクエストのみを許可します。Windows のプライバシー設定、ミュート、他のアプリによる使用は音声取得に影響します。この許可でシステム設定は変更されません。",
-    "unknownStatus": "システムのアクセス状態を確認できません。実際の音声取得結果でデバイスの利用可否を確認してください。",
+    "blockedTitle": "マイクへのアクセス制限",
+    "request": "$origin\n音声取得のためマイクの使用を求めています。",
+    "blockedDescription": "Windows のプライバシー設定でマイクとデスクトップアプリのアクセスを有効にし、再試行してください。",
+    "description": "許可はアプリの再起動後も保持されます。Windows のマイクへのアクセスも有効にしてください。",
+    "unknownStatus": "システムの状態は不明です。音声取得の結果をご確認ください。",
     "deny": "拒否",
     "close": "閉じる",
-    "openSettings": "Windows のマイク設定を開く",
+    "openSettings": "マイクの設定",
     "allow": "許可"
   }
 }

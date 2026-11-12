@@ -257,14 +257,14 @@ class _Translations$microphonePermission$ru extends Translations$microphonePermi
 
 	// Translations
 	@override String get title => 'Доступ к микрофону';
-	@override String get blockedTitle => 'Windows блокирует доступ к микрофону';
-	@override String request({required Object origin}) => '${origin} запрашивает доступ к микрофону для захвата речи при переводе.';
-	@override String get blockedDescription => 'Windows блокирует доступ к микрофону. В параметрах конфиденциальности проверьте доступ к микрофону и разрешение для классических приложений, затем повторите попытку на веб-странице.';
-	@override String get description => 'Разрешить только этот веб-запрос. Параметры конфиденциальности Windows, отключённый звук или использование устройства другим приложением могут повлиять на захват. Это разрешение не меняет системные настройки.';
-	@override String get unknownStatus => 'Состояние системного доступа неизвестно. Доступность устройства определяется результатом захвата звука.';
+	@override String get blockedTitle => 'Доступ к микрофону закрыт';
+	@override String request({required Object origin}) => '${origin}\nЗапрашивает микрофон для захвата речи.';
+	@override String get blockedDescription => 'В параметрах конфиденциальности Windows включите доступ к микрофону и классическим приложениям, затем повторите попытку.';
+	@override String get description => 'Разрешение сохраняется после перезапуска. Доступ к микрофону в Windows должен быть включён.';
+	@override String get unknownStatus => 'Состояние системы неизвестно. Проверьте результат захвата.';
 	@override String get deny => 'Запретить';
 	@override String get close => 'Закрыть';
-	@override String get openSettings => 'Открыть параметры микрофона Windows';
+	@override String get openSettings => 'Параметры микрофона';
 	@override String get allow => 'Разрешить';
 }
 
@@ -414,14 +414,14 @@ extension on TranslationsRu {
 			'native.exit' => 'Выйти из приложения',
 			'native.secondaryTitle' => 'Синхронный переводчик · Дополнительное окно',
 			'microphonePermission.title' => 'Доступ к микрофону',
-			'microphonePermission.blockedTitle' => 'Windows блокирует доступ к микрофону',
-			'microphonePermission.request' => ({required Object origin}) => '${origin} запрашивает доступ к микрофону для захвата речи при переводе.',
-			'microphonePermission.blockedDescription' => 'Windows блокирует доступ к микрофону. В параметрах конфиденциальности проверьте доступ к микрофону и разрешение для классических приложений, затем повторите попытку на веб-странице.',
-			'microphonePermission.description' => 'Разрешить только этот веб-запрос. Параметры конфиденциальности Windows, отключённый звук или использование устройства другим приложением могут повлиять на захват. Это разрешение не меняет системные настройки.',
-			'microphonePermission.unknownStatus' => 'Состояние системного доступа неизвестно. Доступность устройства определяется результатом захвата звука.',
+			'microphonePermission.blockedTitle' => 'Доступ к микрофону закрыт',
+			'microphonePermission.request' => ({required Object origin}) => '${origin}\nЗапрашивает микрофон для захвата речи.',
+			'microphonePermission.blockedDescription' => 'В параметрах конфиденциальности Windows включите доступ к микрофону и классическим приложениям, затем повторите попытку.',
+			'microphonePermission.description' => 'Разрешение сохраняется после перезапуска. Доступ к микрофону в Windows должен быть включён.',
+			'microphonePermission.unknownStatus' => 'Состояние системы неизвестно. Проверьте результат захвата.',
 			'microphonePermission.deny' => 'Запретить',
 			'microphonePermission.close' => 'Закрыть',
-			'microphonePermission.openSettings' => 'Открыть параметры микрофона Windows',
+			'microphonePermission.openSettings' => 'Параметры микрофона',
 			'microphonePermission.allow' => 'Разрешить',
 			_ => null,
 		};

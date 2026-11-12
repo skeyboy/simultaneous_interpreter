@@ -177,6 +177,6 @@ JS 创建窗口现在支持标题、尺寸、位置、初始置顶和 JSON data�
 
 快捷键的作用域、捕获、注册/触发、冲突与生命周期见 [快捷键方案](docs/shortcuts.md)，配置模型见 [JSON Schema](docs/shortcut-binding.schema.json)。采用独立 shortcutBridge、Dart 配置协调器与 JS/Flutter 焦点适配器，后台热键由进程级托盘服务持有。当前为设计契约，相关 RPC 与系统热键尚未接入。
 
-Windows 页面支持 F5 / Ctrl+R 普通刷新，加载失败时也可重试。麦克风请求会显示来源与允许/拒绝弹窗，并查询 Windows 设备访问状态；系统拒绝时提供隐私设置入口。已修复 Windows 权限空回复崩溃；来源限制及流程见 [网页权限与刷新](docs/web-permissions-and-refresh.md)。
+Windows 页面支持 F5 / Ctrl+R 普通刷新，加载失败时也可重试。麦克风请求会显示来源与允许/拒绝弹窗，并查询 Windows 设备访问状态；已允许的网站授权保存到当前 Windows 用户本地，窗口关闭及应用重启后仍有效，同源再次请求不重复询问。系统拒绝时清除该网站记录并提供隐私设置入口。已修复 Windows 权限空回复崩溃；来源限制及流程见 [网页权限与刷新](docs/web-permissions-and-refresh.md)。
 
 本地 assets demo 顶部的“麦克风硬件检测”支持开始检测、输入电平、停止释放，以及“自动验证（2 秒后释放）”；不保存、上传或播放音频。请从默认本地工作台进入，开发启动页不填写在线 URL。

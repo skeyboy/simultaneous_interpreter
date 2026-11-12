@@ -257,14 +257,14 @@ class _Translations$microphonePermission$ko extends Translations$microphonePermi
 
 	// Translations
 	@override String get title => '마이크 권한';
-	@override String get blockedTitle => 'Windows에서 마이크 접근이 차단되었습니다';
-	@override String request({required Object origin}) => '${origin}에서 통역용 음성 수집을 위해 마이크 접근을 요청합니다.';
-	@override String get blockedDescription => 'Windows가 마이크 접근을 차단하고 있습니다. 개인 정보 설정에서 마이크 접근과 데스크톱 앱의 마이크 접근을 확인한 후 웹 페이지에서 다시 시도하세요.';
-	@override String get description => '이번 웹 요청만 허용합니다. Windows 개인 정보 설정, 장치 음소거 또는 다른 앱의 사용이 수집에 영향을 줄 수 있습니다. 이 권한은 시스템 설정을 변경하지 않습니다.';
-	@override String get unknownStatus => '시스템 접근 상태를 확인할 수 없습니다. 실제 음성 수집 결과로 장치 사용 가능 여부를 확인하세요.';
+	@override String get blockedTitle => '마이크 접근 제한';
+	@override String request({required Object origin}) => '${origin}\n음성 수집을 위해 마이크 사용을 요청합니다.';
+	@override String get blockedDescription => 'Windows 개인 정보 설정에서 마이크 및 데스크톱 앱 접근을 켠 후 다시 시도하세요.';
+	@override String get description => '앱을 다시 시작해도 권한이 유지됩니다. Windows 마이크 접근도 켜져 있어야 합니다.';
+	@override String get unknownStatus => '시스템 상태를 알 수 없습니다. 실제 수집 결과를 확인하세요.';
 	@override String get deny => '거부';
 	@override String get close => '닫기';
-	@override String get openSettings => 'Windows 마이크 설정 열기';
+	@override String get openSettings => '마이크 설정';
 	@override String get allow => '허용';
 }
 
@@ -414,14 +414,14 @@ extension on TranslationsKo {
 			'native.exit' => '앱 종료',
 			'native.secondaryTitle' => '동시통역 · 보조 창',
 			'microphonePermission.title' => '마이크 권한',
-			'microphonePermission.blockedTitle' => 'Windows에서 마이크 접근이 차단되었습니다',
-			'microphonePermission.request' => ({required Object origin}) => '${origin}에서 통역용 음성 수집을 위해 마이크 접근을 요청합니다.',
-			'microphonePermission.blockedDescription' => 'Windows가 마이크 접근을 차단하고 있습니다. 개인 정보 설정에서 마이크 접근과 데스크톱 앱의 마이크 접근을 확인한 후 웹 페이지에서 다시 시도하세요.',
-			'microphonePermission.description' => '이번 웹 요청만 허용합니다. Windows 개인 정보 설정, 장치 음소거 또는 다른 앱의 사용이 수집에 영향을 줄 수 있습니다. 이 권한은 시스템 설정을 변경하지 않습니다.',
-			'microphonePermission.unknownStatus' => '시스템 접근 상태를 확인할 수 없습니다. 실제 음성 수집 결과로 장치 사용 가능 여부를 확인하세요.',
+			'microphonePermission.blockedTitle' => '마이크 접근 제한',
+			'microphonePermission.request' => ({required Object origin}) => '${origin}\n음성 수집을 위해 마이크 사용을 요청합니다.',
+			'microphonePermission.blockedDescription' => 'Windows 개인 정보 설정에서 마이크 및 데스크톱 앱 접근을 켠 후 다시 시도하세요.',
+			'microphonePermission.description' => '앱을 다시 시작해도 권한이 유지됩니다. Windows 마이크 접근도 켜져 있어야 합니다.',
+			'microphonePermission.unknownStatus' => '시스템 상태를 알 수 없습니다. 실제 수집 결과를 확인하세요.',
 			'microphonePermission.deny' => '거부',
 			'microphonePermission.close' => '닫기',
-			'microphonePermission.openSettings' => 'Windows 마이크 설정 열기',
+			'microphonePermission.openSettings' => '마이크 설정',
 			'microphonePermission.allow' => '허용',
 			_ => null,
 		};

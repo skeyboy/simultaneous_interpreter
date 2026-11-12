@@ -257,14 +257,14 @@ class Translations$microphonePermission$zh_CN extends Translations$microphonePer
 
 	// Translations
 	@override String get title => '麦克风授权';
-	@override String get blockedTitle => 'Windows 麦克风访问受限';
-	@override String request({required Object origin}) => '${origin} 请求使用麦克风，用于译员语音采集。';
-	@override String get blockedDescription => 'Windows 当前阻止麦克风访问。请在隐私设置中检查“麦克风访问”和“允许桌面应用访问麦克风”，然后回到网页重新检测。';
-	@override String get description => '仅允许本次网页请求。Windows 隐私设置、设备静音或占用仍可能影响采集；此授权不会开启系统开关。';
-	@override String get unknownStatus => '暂时无法确定系统访问状态，最终以设备采集结果为准。';
+	@override String get blockedTitle => '麦克风访问受限';
+	@override String request({required Object origin}) => '${origin}\n请求使用麦克风采集语音。';
+	@override String get blockedDescription => '请在 Windows 隐私设置中开启麦克风及桌面应用访问，然后重试。';
+	@override String get description => '授权将保存，重启后无需重复确认。\n仍需开启 Windows 麦克风访问。';
+	@override String get unknownStatus => '系统状态未知，请以实际采集结果为准。';
 	@override String get deny => '拒绝';
 	@override String get close => '关闭';
-	@override String get openSettings => '打开系统麦克风设置';
+	@override String get openSettings => '系统麦克风设置';
 	@override String get allow => '允许';
 }
 
@@ -414,14 +414,14 @@ extension on TranslationsZhCn {
 			'native.exit' => '退出应用',
 			'native.secondaryTitle' => '译员同传 · 副窗口',
 			'microphonePermission.title' => '麦克风授权',
-			'microphonePermission.blockedTitle' => 'Windows 麦克风访问受限',
-			'microphonePermission.request' => ({required Object origin}) => '${origin} 请求使用麦克风，用于译员语音采集。',
-			'microphonePermission.blockedDescription' => 'Windows 当前阻止麦克风访问。请在隐私设置中检查“麦克风访问”和“允许桌面应用访问麦克风”，然后回到网页重新检测。',
-			'microphonePermission.description' => '仅允许本次网页请求。Windows 隐私设置、设备静音或占用仍可能影响采集；此授权不会开启系统开关。',
-			'microphonePermission.unknownStatus' => '暂时无法确定系统访问状态，最终以设备采集结果为准。',
+			'microphonePermission.blockedTitle' => '麦克风访问受限',
+			'microphonePermission.request' => ({required Object origin}) => '${origin}\n请求使用麦克风采集语音。',
+			'microphonePermission.blockedDescription' => '请在 Windows 隐私设置中开启麦克风及桌面应用访问，然后重试。',
+			'microphonePermission.description' => '授权将保存，重启后无需重复确认。\n仍需开启 Windows 麦克风访问。',
+			'microphonePermission.unknownStatus' => '系统状态未知，请以实际采集结果为准。',
 			'microphonePermission.deny' => '拒绝',
 			'microphonePermission.close' => '关闭',
-			'microphonePermission.openSettings' => '打开系统麦克风设置',
+			'microphonePermission.openSettings' => '系统麦克风设置',
 			'microphonePermission.allow' => '允许',
 			_ => null,
 		};

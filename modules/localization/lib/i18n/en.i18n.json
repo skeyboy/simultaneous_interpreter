@@ -152,14 +152,14 @@
   },
   "microphonePermission": {
     "title": "Microphone permission",
-    "blockedTitle": "Windows microphone access is blocked",
-    "request": "$origin requests microphone access for speech capture in the interpreter.",
-    "blockedDescription": "Windows is blocking microphone access. In Privacy settings, check Microphone access and Let desktop apps access your microphone, then retry from the web page.",
-    "description": "Allow only this web request. Windows privacy settings, a muted device or another app using it can still affect capture. This permission does not enable system access.",
-    "unknownStatus": "The system access status is unknown. The capture result will determine whether the device is available.",
+    "blockedTitle": "Microphone access blocked",
+    "request": "$origin\nRequests microphone access for speech capture.",
+    "blockedDescription": "Enable microphone access and desktop app access in Windows privacy settings, then retry.",
+    "description": "Permission is saved across app restarts. Windows microphone access must remain enabled.",
+    "unknownStatus": "System access status is unknown. Check the capture result.",
     "deny": "Deny",
     "close": "Close",
-    "openSettings": "Open Windows microphone settings",
+    "openSettings": "Microphone settings",
     "allow": "Allow"
   }
 }

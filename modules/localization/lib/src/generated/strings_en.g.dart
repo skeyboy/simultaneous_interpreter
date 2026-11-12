@@ -537,20 +537,20 @@ class Translations$microphonePermission$en {
 	/// en: 'Microphone permission'
 	String get title => 'Microphone permission';
 
-	/// en: 'Windows microphone access is blocked'
-	String get blockedTitle => 'Windows microphone access is blocked';
+	/// en: 'Microphone access blocked'
+	String get blockedTitle => 'Microphone access blocked';
 
-	/// en: '$origin requests microphone access for speech capture in the interpreter.'
-	String request({required Object origin}) => '${origin} requests microphone access for speech capture in the interpreter.';
+	/// en: '$origin Requests microphone access for speech capture.'
+	String request({required Object origin}) => '${origin}\nRequests microphone access for speech capture.';
 
-	/// en: 'Windows is blocking microphone access. In Privacy settings, check Microphone access and Let desktop apps access your microphone, then retry from the web page.'
-	String get blockedDescription => 'Windows is blocking microphone access. In Privacy settings, check Microphone access and Let desktop apps access your microphone, then retry from the web page.';
+	/// en: 'Enable microphone access and desktop app access in Windows privacy settings, then retry.'
+	String get blockedDescription => 'Enable microphone access and desktop app access in Windows privacy settings, then retry.';
 
-	/// en: 'Allow only this web request. Windows privacy settings, a muted device or another app using it can still affect capture. This permission does not enable system access.'
-	String get description => 'Allow only this web request. Windows privacy settings, a muted device or another app using it can still affect capture. This permission does not enable system access.';
+	/// en: 'Permission is saved across app restarts. Windows microphone access must remain enabled.'
+	String get description => 'Permission is saved across app restarts. Windows microphone access must remain enabled.';
 
-	/// en: 'The system access status is unknown. The capture result will determine whether the device is available.'
-	String get unknownStatus => 'The system access status is unknown. The capture result will determine whether the device is available.';
+	/// en: 'System access status is unknown. Check the capture result.'
+	String get unknownStatus => 'System access status is unknown. Check the capture result.';
 
 	/// en: 'Deny'
 	String get deny => 'Deny';
@@ -558,8 +558,8 @@ class Translations$microphonePermission$en {
 	/// en: 'Close'
 	String get close => 'Close';
 
-	/// en: 'Open Windows microphone settings'
-	String get openSettings => 'Open Windows microphone settings';
+	/// en: 'Microphone settings'
+	String get openSettings => 'Microphone settings';
 
 	/// en: 'Allow'
 	String get allow => 'Allow';
@@ -711,14 +711,14 @@ extension on Translations {
 			'native.exit' => 'Exit app',
 			'native.secondaryTitle' => 'Simultaneous Interpreter · Secondary window',
 			'microphonePermission.title' => 'Microphone permission',
-			'microphonePermission.blockedTitle' => 'Windows microphone access is blocked',
-			'microphonePermission.request' => ({required Object origin}) => '${origin} requests microphone access for speech capture in the interpreter.',
-			'microphonePermission.blockedDescription' => 'Windows is blocking microphone access. In Privacy settings, check Microphone access and Let desktop apps access your microphone, then retry from the web page.',
-			'microphonePermission.description' => 'Allow only this web request. Windows privacy settings, a muted device or another app using it can still affect capture. This permission does not enable system access.',
-			'microphonePermission.unknownStatus' => 'The system access status is unknown. The capture result will determine whether the device is available.',
+			'microphonePermission.blockedTitle' => 'Microphone access blocked',
+			'microphonePermission.request' => ({required Object origin}) => '${origin}\nRequests microphone access for speech capture.',
+			'microphonePermission.blockedDescription' => 'Enable microphone access and desktop app access in Windows privacy settings, then retry.',
+			'microphonePermission.description' => 'Permission is saved across app restarts. Windows microphone access must remain enabled.',
+			'microphonePermission.unknownStatus' => 'System access status is unknown. Check the capture result.',
 			'microphonePermission.deny' => 'Deny',
 			'microphonePermission.close' => 'Close',
-			'microphonePermission.openSettings' => 'Open Windows microphone settings',
+			'microphonePermission.openSettings' => 'Microphone settings',
 			'microphonePermission.allow' => 'Allow',
 			_ => null,
 		};

@@ -257,14 +257,14 @@ class Translations$microphonePermission$zh_TW extends Translations$microphonePer
 
 	// Translations
 	@override String get title => '麥克風授權';
-	@override String get blockedTitle => 'Windows 麥克風存取受限';
-	@override String request({required Object origin}) => '${origin} 請求使用麥克風，用於口譯語音擷取。';
-	@override String get blockedDescription => 'Windows 目前封鎖麥克風存取。請在隱私權設定中檢查「麥克風存取」及「讓桌面應用程式存取您的麥克風」，然後回到網頁重試。';
-	@override String get description => '僅允許本次網頁請求。Windows 隱私權設定、裝置靜音或遭占用仍可能影響擷取；此授權不會開啟系統存取。';
-	@override String get unknownStatus => '目前無法確定系統存取狀態，請以裝置擷取結果為準。';
+	@override String get blockedTitle => '麥克風存取受限';
+	@override String request({required Object origin}) => '${origin}\n請求使用麥克風擷取語音。';
+	@override String get blockedDescription => '請在 Windows 隱私權設定中開啟麥克風及桌面應用程式存取，然後重試。';
+	@override String get description => '授權將保留，重新啟動後無需再次確認。\n仍須開啟 Windows 麥克風存取。';
+	@override String get unknownStatus => '系統狀態未知，請以實際擷取結果為準。';
 	@override String get deny => '拒絕';
 	@override String get close => '關閉';
-	@override String get openSettings => '開啟系統麥克風設定';
+	@override String get openSettings => '系統麥克風設定';
 	@override String get allow => '允許';
 }
 
@@ -414,14 +414,14 @@ extension on TranslationsZhTw {
 			'native.exit' => '結束應用程式',
 			'native.secondaryTitle' => '譯員同傳 · 子視窗',
 			'microphonePermission.title' => '麥克風授權',
-			'microphonePermission.blockedTitle' => 'Windows 麥克風存取受限',
-			'microphonePermission.request' => ({required Object origin}) => '${origin} 請求使用麥克風，用於口譯語音擷取。',
-			'microphonePermission.blockedDescription' => 'Windows 目前封鎖麥克風存取。請在隱私權設定中檢查「麥克風存取」及「讓桌面應用程式存取您的麥克風」，然後回到網頁重試。',
-			'microphonePermission.description' => '僅允許本次網頁請求。Windows 隱私權設定、裝置靜音或遭占用仍可能影響擷取；此授權不會開啟系統存取。',
-			'microphonePermission.unknownStatus' => '目前無法確定系統存取狀態，請以裝置擷取結果為準。',
+			'microphonePermission.blockedTitle' => '麥克風存取受限',
+			'microphonePermission.request' => ({required Object origin}) => '${origin}\n請求使用麥克風擷取語音。',
+			'microphonePermission.blockedDescription' => '請在 Windows 隱私權設定中開啟麥克風及桌面應用程式存取，然後重試。',
+			'microphonePermission.description' => '授權將保留，重新啟動後無需再次確認。\n仍須開啟 Windows 麥克風存取。',
+			'microphonePermission.unknownStatus' => '系統狀態未知，請以實際擷取結果為準。',
 			'microphonePermission.deny' => '拒絕',
 			'microphonePermission.close' => '關閉',
-			'microphonePermission.openSettings' => '開啟系統麥克風設定',
+			'microphonePermission.openSettings' => '系統麥克風設定',
 			'microphonePermission.allow' => '允許',
 			_ => null,
 		};

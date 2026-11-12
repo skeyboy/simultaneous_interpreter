@@ -11,6 +11,8 @@ import 'package:interpreter_localization/interpreter_localization.dart';
 import 'desktop_web_runtime.dart';
 import 'window_drag_script.dart';
 import 'windows_microphone_access.dart';
+import 'microphone_permission_store.dart';
+import 'microphone_permission_dialog.dart';
 
 import 'web_bridge_session.dart';
 
@@ -120,51 +122,25 @@ class _AssetWebViewState extends State<AssetWebView> {
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
-        final strings = Translations.of(dialogContext).microphonePermission;
         return CallbackShortcuts(
           bindings: {
             const SingleActivator(LogicalKeyboardKey.escape): () =>
                 finishPermission(false),
           },
-          child: AlertDialog(
-            scrollable: true,
-            title: Text(blocked ? strings.blockedTitle : strings.title),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(strings.request(origin: origin.origin)),
-                const SizedBox(height: 12),
-                Text(
-                  blocked ? strings.blockedDescription : strings.description,
-                ),
-                if (!blocked && status != 'allowed')
-                  Text(strings.unknownStatus),
-              ],
-            ),
-            actions: [
-              TextButton(
-                autofocus: true,
-                onPressed: () => finishPermission(false),
-                child: Text(blocked ? strings.close : strings.deny),
-              ),
-              TextButton(
-                onPressed: () async {
-                  finishPermission(false);
-                  try {
-                    await WindowsMicrophoneAccess.openSettings();
-                  } on Exception catch (error) {
-                    debugPrint('Open microphone settings failed: $error');
-                  }
-                },
-                child: Text(strings.openSettings),
-              ),
-              if (!blocked)
-                FilledButton(
-                  onPressed: () => finishPermission(true),
-                  child: Text(strings.allow),
-                ),
-            ],
+          child: MicrophonePermissionDialog(
+            origin: origin.origin,
+            blocked: blocked,
+            unknownStatus: status != 'allowed',
+            onDeny: () => finishPermission(false),
+            onAllow: () => finishPermission(true),
+            onSettings: () async {
+              finishPermission(false);
+              try {
+                await WindowsMicrophoneAccess.openSettings();
+              } on Exception catch (error) {
+                debugPrint('Open microphone settings failed: $error');
+              }
+            },
           ),
         );
       },
@@ -221,19 +197,23 @@ class _AssetWebViewState extends State<AssetWebView> {
             current != null &&
             sameWebOrigin(origin, Uri.parse(current.toString()));
         if (allowed) {
-          // getUserMedia may run before onLoadStop, or after an SPA setting
-          // change. Read the Web preference before building permission copy.
-          await syncWebLanguage(target, generation);
-          if (!mounted || generation != documentGeneration || failed) {
-            return PermissionResponse(
-              resources: request.resources,
-              action: PermissionResponseAction.DENY,
-            );
-          }
           final status = await WindowsMicrophoneAccess.status();
           allowed = mounted && generation == documentGeneration && !failed;
-          if (allowed)
-            allowed = await askMicrophone(origin, generation, status);
+          final blocked =
+              status == 'deniedByUser' || status == 'deniedBySystem';
+          if (blocked) await MicrophonePermissionStore.revoke(origin.origin);
+          final remembered =
+              !blocked &&
+              await MicrophonePermissionStore.contains(origin.origin);
+          allowed =
+              allowed && mounted && generation == documentGeneration && !failed;
+          if (allowed && !remembered) {
+            // Only read language settings when an actual prompt is needed.
+            await syncWebLanguage(target, generation);
+            allowed = mounted && generation == documentGeneration && !failed;
+            if (allowed)
+              allowed = await askMicrophone(origin, generation, status);
+          }
           if (allowed &&
               mounted &&
               generation == documentGeneration &&
@@ -246,12 +226,17 @@ class _AssetWebViewState extends State<AssetWebView> {
                 controller?.getViewId() == target.getViewId() &&
                 latest != null &&
                 sameWebOrigin(origin, Uri.parse(latest.toString()));
+            if (allowed && !remembered) {
+              await MicrophonePermissionStore.remember(origin.origin);
+              allowed = mounted && generation == documentGeneration && !failed;
+            }
           } else {
             allowed = false;
           }
         }
       }
     } catch (error) {
+      allowed = false;
       debugPrint('WebView microphone permission failed: $error');
     }
     return PermissionResponse(
@@ -478,7 +463,8 @@ class _AssetWebViewState extends State<AssetWebView> {
                 : null,
             // Windows starts native initial requests before Dart has registered
             // its controller callbacks. Navigate after onWebViewCreated instead.
-            initialUrlRequest: Platform.isWindows || DesktopWebRuntime.contentUri == null
+            initialUrlRequest:
+                Platform.isWindows || DesktopWebRuntime.contentUri == null
                 ? null
                 : URLRequest(
                     url: WebUri(DesktopWebRuntime.contentUri.toString()),
@@ -521,9 +507,11 @@ class _AssetWebViewState extends State<AssetWebView> {
               }
               if (Platform.isWindows && DesktopWebRuntime.contentUri != null) {
                 try {
-                  await value.loadUrl(urlRequest: URLRequest(
-                    url: WebUri(DesktopWebRuntime.contentUri.toString()),
-                  ));
+                  await value.loadUrl(
+                    urlRequest: URLRequest(
+                      url: WebUri(DesktopWebRuntime.contentUri.toString()),
+                    ),
+                  );
                 } catch (error) {
                   debugPrint('WebView startup navigation failed: $error');
                   if (mounted) setState(() => failed = true);
@@ -551,7 +539,9 @@ class _AssetWebViewState extends State<AssetWebView> {
             },
             onReceivedError: (controller, request, error) {
               if (request.isForMainFrame == true && mounted) {
-                debugPrint('WebView main document failed: ${error.type} ${error.description}');
+                debugPrint(
+                  'WebView main document failed: ${error.type} ${error.description}',
+                );
                 finishPermission(false);
                 reset();
                 setState(() => failed = true);
@@ -559,7 +549,9 @@ class _AssetWebViewState extends State<AssetWebView> {
             },
             onReceivedHttpError: (controller, request, response) {
               if (request.isForMainFrame == true && mounted) {
-                debugPrint('WebView main document HTTP failure: ${response.statusCode}');
+                debugPrint(
+                  'WebView main document HTTP failure: ${response.statusCode}',
+                );
                 finishPermission(false);
                 reset();
                 setState(() => failed = true);

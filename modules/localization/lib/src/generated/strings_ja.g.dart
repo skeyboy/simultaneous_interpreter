@@ -257,14 +257,14 @@ class _Translations$microphonePermission$ja extends Translations$microphonePermi
 
 	// Translations
 	@override String get title => 'マイクの使用許可';
-	@override String get blockedTitle => 'Windows でマイクへのアクセスがブロックされています';
-	@override String request({required Object origin}) => '${origin} が通訳用の音声取得のためマイクへのアクセスを求めています。';
-	@override String get blockedDescription => 'Windows がマイクへのアクセスをブロックしています。プライバシー設定でマイクへのアクセスとデスクトップアプリのアクセスを確認し、Web ページから再試行してください。';
-	@override String get description => '今回の Web リクエストのみを許可します。Windows のプライバシー設定、ミュート、他のアプリによる使用は音声取得に影響します。この許可でシステム設定は変更されません。';
-	@override String get unknownStatus => 'システムのアクセス状態を確認できません。実際の音声取得結果でデバイスの利用可否を確認してください。';
+	@override String get blockedTitle => 'マイクへのアクセス制限';
+	@override String request({required Object origin}) => '${origin}\n音声取得のためマイクの使用を求めています。';
+	@override String get blockedDescription => 'Windows のプライバシー設定でマイクとデスクトップアプリのアクセスを有効にし、再試行してください。';
+	@override String get description => '許可はアプリの再起動後も保持されます。Windows のマイクへのアクセスも有効にしてください。';
+	@override String get unknownStatus => 'システムの状態は不明です。音声取得の結果をご確認ください。';
 	@override String get deny => '拒否';
 	@override String get close => '閉じる';
-	@override String get openSettings => 'Windows のマイク設定を開く';
+	@override String get openSettings => 'マイクの設定';
 	@override String get allow => '許可';
 }
 
@@ -414,14 +414,14 @@ extension on TranslationsJa {
 			'native.exit' => 'アプリを終了',
 			'native.secondaryTitle' => '同時通訳 · サブウィンドウ',
 			'microphonePermission.title' => 'マイクの使用許可',
-			'microphonePermission.blockedTitle' => 'Windows でマイクへのアクセスがブロックされています',
-			'microphonePermission.request' => ({required Object origin}) => '${origin} が通訳用の音声取得のためマイクへのアクセスを求めています。',
-			'microphonePermission.blockedDescription' => 'Windows がマイクへのアクセスをブロックしています。プライバシー設定でマイクへのアクセスとデスクトップアプリのアクセスを確認し、Web ページから再試行してください。',
-			'microphonePermission.description' => '今回の Web リクエストのみを許可します。Windows のプライバシー設定、ミュート、他のアプリによる使用は音声取得に影響します。この許可でシステム設定は変更されません。',
-			'microphonePermission.unknownStatus' => 'システムのアクセス状態を確認できません。実際の音声取得結果でデバイスの利用可否を確認してください。',
+			'microphonePermission.blockedTitle' => 'マイクへのアクセス制限',
+			'microphonePermission.request' => ({required Object origin}) => '${origin}\n音声取得のためマイクの使用を求めています。',
+			'microphonePermission.blockedDescription' => 'Windows のプライバシー設定でマイクとデスクトップアプリのアクセスを有効にし、再試行してください。',
+			'microphonePermission.description' => '許可はアプリの再起動後も保持されます。Windows のマイクへのアクセスも有効にしてください。',
+			'microphonePermission.unknownStatus' => 'システムの状態は不明です。音声取得の結果をご確認ください。',
 			'microphonePermission.deny' => '拒否',
 			'microphonePermission.close' => '閉じる',
-			'microphonePermission.openSettings' => 'Windows のマイク設定を開く',
+			'microphonePermission.openSettings' => 'マイクの設定',
 			'microphonePermission.allow' => '許可',
 			_ => null,
 		};

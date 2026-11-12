@@ -13,6 +13,39 @@ void FlutterWindow::ConfigureWindowChannel() {
       flutter_controller_->engine()->messenger(), "interpreter/windows",
       &flutter::StandardMethodCodec::GetInstance());
   window_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "microphone.hasGrant" ||
+        call.method_name() == "microphone.rememberGrant" ||
+        call.method_name() == "microphone.revokeGrant") {
+      const auto* origin = call.arguments() ? std::get_if<std::string>(call.arguments()) : nullptr;
+      if (!origin || origin->empty() || origin->size() > 4096 || origin->find('\0') != std::string::npos) {
+        result->Error("INVALID_ARGUMENT", "Expected a site origin"); return;
+      }
+      const int length = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, origin->data(), static_cast<int>(origin->size()), nullptr, 0);
+      if (length <= 0) { result->Error("INVALID_ARGUMENT", "Invalid UTF-8 origin"); return; }
+      std::wstring site(length, L'\0');
+      ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, origin->data(), static_cast<int>(origin->size()), site.data(), length);
+      // Shared by all app windows/engines and preserved across process restarts.
+      constexpr auto key = L"Software\\SimultaneousInterpreter\\Permissions\\Microphone";
+      LSTATUS status;
+      if (call.method_name() == "microphone.hasGrant") {
+        DWORD granted = 0, size = sizeof(granted);
+        status = ::RegGetValueW(HKEY_CURRENT_USER, key, site.c_str(), RRF_RT_REG_DWORD, nullptr, &granted, &size);
+        if (status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) {
+          result->Success(flutter::EncodableValue(status == ERROR_SUCCESS && granted == 1)); return;
+        }
+      } else if (call.method_name() == "microphone.rememberGrant") {
+        const DWORD granted = 1;
+        status = ::RegSetKeyValueW(HKEY_CURRENT_USER, key, site.c_str(), REG_DWORD, &granted, sizeof(granted));
+        if (status == ERROR_SUCCESS) { result->Success(); return; }
+      } else {
+        status = ::RegDeleteKeyValueW(HKEY_CURRENT_USER, key, site.c_str());
+        if (status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) {
+          result->Success(); return;
+        }
+      }
+      result->Error("PERMISSION_STORE_FAILED", "Cannot access saved microphone permission");
+      return;
+    }
     if (call.method_name() == "microphone.accessStatus") {
       std::string status = "unspecified";
       try {

@@ -152,14 +152,14 @@
   },
   "microphonePermission": {
     "title": "Autorisation du microphone",
-    "blockedTitle": "Accès au microphone bloqué par Windows",
-    "request": "$origin demande l’accès au microphone pour la capture vocale de l’interprète.",
-    "blockedDescription": "Windows bloque l’accès au microphone. Dans les paramètres de confidentialité, vérifiez l’accès au microphone et celui des applications de bureau, puis réessayez depuis la page Web.",
-    "description": "Autoriser uniquement cette requête Web. Les paramètres de confidentialité Windows, un appareil en sourdine ou utilisé par une autre application peuvent affecter la capture. Cette autorisation ne modifie pas les paramètres système.",
-    "unknownStatus": "L’état d’accès système est inconnu. Le résultat de la capture indiquera si l’appareil est disponible.",
+    "blockedTitle": "Accès au microphone bloqué",
+    "request": "$origin\nDemande l’accès au microphone pour capter la voix.",
+    "blockedDescription": "Activez l’accès au microphone et aux applications de bureau dans la confidentialité Windows, puis réessayez.",
+    "description": "L’autorisation est conservée après redémarrage. L’accès au microphone dans Windows doit rester activé.",
+    "unknownStatus": "État système inconnu. Vérifiez le résultat de la capture.",
     "deny": "Refuser",
     "close": "Fermer",
-    "openSettings": "Ouvrir les paramètres du microphone Windows",
+    "openSettings": "Paramètres du microphone",
     "allow": "Autoriser"
   }
 }

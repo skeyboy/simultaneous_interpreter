@@ -257,14 +257,14 @@ class _Translations$microphonePermission$fr extends Translations$microphonePermi
 
 	// Translations
 	@override String get title => 'Autorisation du microphone';
-	@override String get blockedTitle => 'Accès au microphone bloqué par Windows';
-	@override String request({required Object origin}) => '${origin} demande l’accès au microphone pour la capture vocale de l’interprète.';
-	@override String get blockedDescription => 'Windows bloque l’accès au microphone. Dans les paramètres de confidentialité, vérifiez l’accès au microphone et celui des applications de bureau, puis réessayez depuis la page Web.';
-	@override String get description => 'Autoriser uniquement cette requête Web. Les paramètres de confidentialité Windows, un appareil en sourdine ou utilisé par une autre application peuvent affecter la capture. Cette autorisation ne modifie pas les paramètres système.';
-	@override String get unknownStatus => 'L’état d’accès système est inconnu. Le résultat de la capture indiquera si l’appareil est disponible.';
+	@override String get blockedTitle => 'Accès au microphone bloqué';
+	@override String request({required Object origin}) => '${origin}\nDemande l’accès au microphone pour capter la voix.';
+	@override String get blockedDescription => 'Activez l’accès au microphone et aux applications de bureau dans la confidentialité Windows, puis réessayez.';
+	@override String get description => 'L’autorisation est conservée après redémarrage. L’accès au microphone dans Windows doit rester activé.';
+	@override String get unknownStatus => 'État système inconnu. Vérifiez le résultat de la capture.';
 	@override String get deny => 'Refuser';
 	@override String get close => 'Fermer';
-	@override String get openSettings => 'Ouvrir les paramètres du microphone Windows';
+	@override String get openSettings => 'Paramètres du microphone';
 	@override String get allow => 'Autoriser';
 }
 
@@ -414,14 +414,14 @@ extension on TranslationsFr {
 			'native.exit' => 'Quitter l’application',
 			'native.secondaryTitle' => 'Interprète simultané · Fenêtre secondaire',
 			'microphonePermission.title' => 'Autorisation du microphone',
-			'microphonePermission.blockedTitle' => 'Accès au microphone bloqué par Windows',
-			'microphonePermission.request' => ({required Object origin}) => '${origin} demande l’accès au microphone pour la capture vocale de l’interprète.',
-			'microphonePermission.blockedDescription' => 'Windows bloque l’accès au microphone. Dans les paramètres de confidentialité, vérifiez l’accès au microphone et celui des applications de bureau, puis réessayez depuis la page Web.',
-			'microphonePermission.description' => 'Autoriser uniquement cette requête Web. Les paramètres de confidentialité Windows, un appareil en sourdine ou utilisé par une autre application peuvent affecter la capture. Cette autorisation ne modifie pas les paramètres système.',
-			'microphonePermission.unknownStatus' => 'L’état d’accès système est inconnu. Le résultat de la capture indiquera si l’appareil est disponible.',
+			'microphonePermission.blockedTitle' => 'Accès au microphone bloqué',
+			'microphonePermission.request' => ({required Object origin}) => '${origin}\nDemande l’accès au microphone pour capter la voix.',
+			'microphonePermission.blockedDescription' => 'Activez l’accès au microphone et aux applications de bureau dans la confidentialité Windows, puis réessayez.',
+			'microphonePermission.description' => 'L’autorisation est conservée après redémarrage. L’accès au microphone dans Windows doit rester activé.',
+			'microphonePermission.unknownStatus' => 'État système inconnu. Vérifiez le résultat de la capture.',
 			'microphonePermission.deny' => 'Refuser',
 			'microphonePermission.close' => 'Fermer',
-			'microphonePermission.openSettings' => 'Ouvrir les paramètres du microphone Windows',
+			'microphonePermission.openSettings' => 'Paramètres du microphone',
 			'microphonePermission.allow' => 'Autoriser',
 			_ => null,
 		};

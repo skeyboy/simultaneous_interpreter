@@ -152,14 +152,14 @@
   },
   "microphonePermission": {
     "title": "麥克風授權",
-    "blockedTitle": "Windows 麥克風存取受限",
-    "request": "$origin 請求使用麥克風，用於口譯語音擷取。",
-    "blockedDescription": "Windows 目前封鎖麥克風存取。請在隱私權設定中檢查「麥克風存取」及「讓桌面應用程式存取您的麥克風」，然後回到網頁重試。",
-    "description": "僅允許本次網頁請求。Windows 隱私權設定、裝置靜音或遭占用仍可能影響擷取；此授權不會開啟系統存取。",
-    "unknownStatus": "目前無法確定系統存取狀態，請以裝置擷取結果為準。",
+    "blockedTitle": "麥克風存取受限",
+    "request": "$origin\n請求使用麥克風擷取語音。",
+    "blockedDescription": "請在 Windows 隱私權設定中開啟麥克風及桌面應用程式存取，然後重試。",
+    "description": "授權將保留，重新啟動後無需再次確認。\n仍須開啟 Windows 麥克風存取。",
+    "unknownStatus": "系統狀態未知，請以實際擷取結果為準。",
     "deny": "拒絕",
     "close": "關閉",
-    "openSettings": "開啟系統麥克風設定",
+    "openSettings": "系統麥克風設定",
     "allow": "允許"
   }
 }

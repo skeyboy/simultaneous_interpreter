@@ -152,14 +152,14 @@
   },
   "microphonePermission": {
     "title": "Permiso del micrófono",
-    "blockedTitle": "Windows bloquea el acceso al micrófono",
-    "request": "$origin solicita acceso al micrófono para capturar voz durante la interpretación.",
-    "blockedDescription": "Windows bloquea el acceso al micrófono. En la configuración de privacidad, compruebe el acceso al micrófono y el acceso de las aplicaciones de escritorio. Después, vuelva a intentarlo desde la página web.",
-    "description": "Permitir solo esta solicitud web. La privacidad de Windows, un dispositivo silenciado o su uso por otra aplicación pueden afectar a la captura. Este permiso no cambia la configuración del sistema.",
-    "unknownStatus": "Se desconoce el estado de acceso del sistema. El resultado de la captura indicará si el dispositivo está disponible.",
+    "blockedTitle": "Acceso al micrófono bloqueado",
+    "request": "$origin\nSolicita el micrófono para capturar voz.",
+    "blockedDescription": "Active el acceso al micrófono y a las aplicaciones de escritorio en la privacidad de Windows y vuelva a intentarlo.",
+    "description": "El permiso se conserva al reiniciar. El acceso al micrófono de Windows debe seguir activado.",
+    "unknownStatus": "Estado del sistema desconocido. Compruebe la captura.",
     "deny": "Denegar",
     "close": "Cerrar",
-    "openSettings": "Abrir la configuración del micrófono de Windows",
+    "openSettings": "Ajustes del micrófono",
     "allow": "Permitir"
   }
 }

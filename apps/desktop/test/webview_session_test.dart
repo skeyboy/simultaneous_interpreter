@@ -33,6 +33,8 @@ void main() {
       var failRefresh = false;
       String? systemMicrophoneStatus = 'allowed';
       var settingsOpened = 0;
+      final savedMicrophoneGrants = <String>{};
+      var failPermissionStore = false;
       Object? recordingSettings;
       Completer<Object?>? pendingSettings;
       var storageReads = 0;
@@ -44,6 +46,18 @@ void main() {
           return systemMicrophoneStatus;
         }
         if (call.method == 'microphone.openSettings') settingsOpened++;
+        if (call.method == 'microphone.hasGrant') {
+          if (failPermissionStore) {
+            throw PlatformException(code: 'PERMISSION_STORE_FAILED');
+          }
+          return savedMicrophoneGrants.contains(call.arguments);
+        }
+        if (call.method == 'microphone.rememberGrant') {
+          savedMicrophoneGrants.add(call.arguments as String);
+        }
+        if (call.method == 'microphone.revokeGrant') {
+          savedMicrophoneGrants.remove(call.arguments);
+        }
         return null;
       });
       addTearDown(
@@ -213,7 +227,7 @@ void main() {
       expect(find.text('Microphone permission'), findsOneWidget);
       expect(find.text('Allow'), findsOneWidget);
       expect(
-        find.textContaining('https://example.com requests microphone access'),
+        find.textContaining('https://example.com\nRequests microphone access'),
         findsOneWidget,
       );
       expect(find.text('麦克风授权'), findsNothing);
@@ -228,8 +242,8 @@ void main() {
       expect(
         (await permission('https://example.com', [
           1,
-        ], decision: true))['action'],
-        1,
+        ], decision: false))['action'],
+        0,
       );
       expect(
         (await permission('https://example.com', [
@@ -302,10 +316,10 @@ void main() {
       await tester.tapAt(const Offset(2, 2));
       await tester.pumpAndSettle();
       expect(find.text('麦克风授权'), findsOneWidget);
-      await tester.tap(find.text('允许'));
+      await tester.tap(find.text('拒绝'));
       await tester.pumpAndSettle();
-      expect((await duplicateA)['action'], 1);
-      expect((await duplicateB)['action'], 1);
+      expect((await duplicateA)['action'], 0);
+      expect((await duplicateB)['action'], 0);
 
       final escaped = permission('https://example.com', [1]);
       await tester.pumpAndSettle();
@@ -331,9 +345,9 @@ void main() {
         systemMicrophoneStatus = deniedStatus;
         final blocked = permission('https://example.com', [1]);
         await tester.pumpAndSettle();
-        expect(find.text('Windows 麦克风访问受限'), findsOneWidget);
+        expect(find.text('麦克风访问受限'), findsOneWidget);
         expect(find.text('允许'), findsNothing);
-        await tester.tap(find.text('打开系统麦克风设置'));
+        await tester.tap(find.text('系统麦克风设置'));
         await tester.pumpAndSettle();
         expect((await blocked)['action'], 0);
       }
@@ -540,12 +554,85 @@ void main() {
       expect(refreshes, 4);
       expect(urlReads, 5);
       currentUrl = 'https://example.com/final';
+      // A successful grant is reused for subsequent captures and same-origin
+      // reloads, without reading storage or presenting a second dialog.
+      expect(
+        (await permission('https://example.com', [
+          1,
+        ], decision: true))['action'],
+        1,
+      );
+      final readsAfterGrant = storageReads;
+      expect((await permission('https://example.com', [1]))['action'], 1);
+      expect(find.text('麦克风授权'), findsNothing);
+      expect(storageReads, readsAfterGrant);
+      // An unknown advisory status is not a revocation of the site's grant.
+      systemMicrophoneStatus = null;
+      expect((await permission('https://example.com', [1]))['action'], 1);
+      expect(find.text('麦克风授权'), findsNothing);
+      systemMicrophoneStatus = 'allowed';
+      await event('onLoadStart', {'url': currentUrl});
+      expect((await permission('https://example.com', [1]))['action'], 1);
+      expect(find.text('麦克风授权'), findsNothing);
+      expect((await permission('https://example.com:444', [1]))['action'], 0);
+      expect((await permission('https://example.com', [2]))['action'], 0);
+      // OS denial must revoke a remembered grant. Once restored, prompt again.
+      systemMicrophoneStatus = 'deniedByUser';
+      final revoked = permission('https://example.com', [1]);
+      await tester.pumpAndSettle();
+      expect(find.text('麦克风访问受限'), findsOneWidget);
+      expect(find.text('允许'), findsNothing);
+      await tester.tap(find.text('关闭'));
+      await tester.pumpAndSettle();
+      expect((await revoked)['action'], 0);
+      expect(savedMicrophoneGrants, isNot(contains('https://example.com')));
+      systemMicrophoneStatus = 'allowed';
+      expect(
+        (await permission('https://example.com', [
+          1,
+        ], decision: false))['action'],
+        0,
+      );
       final closedPermission = permission('https://example.com', [1]);
       await tester.pumpAndSettle();
       expect(find.text('麦克风授权'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       expect((await closedPermission)['action'], 0);
+
+      Future<void> reopen() async {
+        await tester.pumpWidget(
+          TranslationProvider(
+            child: MaterialApp(
+              home: AssetWebView(registry: registry, errorText: 'load failed'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await reopen();
+      expect(
+        (await permission('https://example.com', [
+          1,
+        ], decision: true))['action'],
+        1,
+      );
+      expect(savedMicrophoneGrants, contains('https://example.com'));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      // A newly constructed WebView reads the host store, with no in-memory
+      // permission state carried across from the destroyed view.
+      await reopen();
+      expect((await permission('https://example.com', [1]))['action'], 1);
+      expect(find.text('麦克风授权'), findsNothing);
+      expect((await permission('https://example.com:444', [1]))['action'], 0);
+      failPermissionStore = true;
+      expect((await permission('https://example.com', [1]))['action'], 0);
+      expect(find.text('麦克风授权'), findsNothing);
+      failPermissionStore = false;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
       debugDefaultTargetPlatformOverride = null;
     },
   );

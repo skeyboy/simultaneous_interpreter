@@ -152,14 +152,14 @@
   },
   "microphonePermission": {
     "title": "Mikrofonberechtigung",
-    "blockedTitle": "Windows blockiert den Mikrofonzugriff",
-    "request": "$origin fordert für die Sprachaufnahme beim Dolmetschen Zugriff auf das Mikrofon an.",
-    "blockedDescription": "Windows blockiert den Mikrofonzugriff. Prüfen Sie in den Datenschutzeinstellungen den Mikrofonzugriff und den Zugriff für Desktop-Apps. Versuchen Sie es anschließend auf der Webseite erneut.",
-    "description": "Nur diese Webanfrage erlauben. Windows-Datenschutzeinstellungen, eine Stummschaltung oder die Nutzung durch eine andere App können die Aufnahme beeinträchtigen. Diese Berechtigung ändert keine Systemeinstellungen.",
-    "unknownStatus": "Der Zugriffsstatus des Systems ist unbekannt. Das Aufnahmeergebnis zeigt, ob das Gerät verfügbar ist.",
+    "blockedTitle": "Mikrofonzugriff blockiert",
+    "request": "$origin\nFordert Mikrofonzugriff zur Sprachaufnahme an.",
+    "blockedDescription": "Aktivieren Sie in den Windows-Datenschutzeinstellungen den Mikrofonzugriff für Desktop-Apps und versuchen Sie es erneut.",
+    "description": "Die Erlaubnis bleibt nach einem Neustart erhalten. Der Mikrofonzugriff in Windows muss aktiviert bleiben.",
+    "unknownStatus": "Systemstatus unbekannt. Prüfen Sie das Aufnahmeergebnis.",
     "deny": "Ablehnen",
     "close": "Schließen",
-    "openSettings": "Windows-Mikrofoneinstellungen öffnen",
+    "openSettings": "Mikrofoneinstellungen",
     "allow": "Erlauben"
   }
 }

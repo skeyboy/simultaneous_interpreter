@@ -257,14 +257,14 @@ class _Translations$microphonePermission$de extends Translations$microphonePermi
 
 	// Translations
 	@override String get title => 'Mikrofonberechtigung';
-	@override String get blockedTitle => 'Windows blockiert den Mikrofonzugriff';
-	@override String request({required Object origin}) => '${origin} fordert für die Sprachaufnahme beim Dolmetschen Zugriff auf das Mikrofon an.';
-	@override String get blockedDescription => 'Windows blockiert den Mikrofonzugriff. Prüfen Sie in den Datenschutzeinstellungen den Mikrofonzugriff und den Zugriff für Desktop-Apps. Versuchen Sie es anschließend auf der Webseite erneut.';
-	@override String get description => 'Nur diese Webanfrage erlauben. Windows-Datenschutzeinstellungen, eine Stummschaltung oder die Nutzung durch eine andere App können die Aufnahme beeinträchtigen. Diese Berechtigung ändert keine Systemeinstellungen.';
-	@override String get unknownStatus => 'Der Zugriffsstatus des Systems ist unbekannt. Das Aufnahmeergebnis zeigt, ob das Gerät verfügbar ist.';
+	@override String get blockedTitle => 'Mikrofonzugriff blockiert';
+	@override String request({required Object origin}) => '${origin}\nFordert Mikrofonzugriff zur Sprachaufnahme an.';
+	@override String get blockedDescription => 'Aktivieren Sie in den Windows-Datenschutzeinstellungen den Mikrofonzugriff für Desktop-Apps und versuchen Sie es erneut.';
+	@override String get description => 'Die Erlaubnis bleibt nach einem Neustart erhalten. Der Mikrofonzugriff in Windows muss aktiviert bleiben.';
+	@override String get unknownStatus => 'Systemstatus unbekannt. Prüfen Sie das Aufnahmeergebnis.';
 	@override String get deny => 'Ablehnen';
 	@override String get close => 'Schließen';
-	@override String get openSettings => 'Windows-Mikrofoneinstellungen öffnen';
+	@override String get openSettings => 'Mikrofoneinstellungen';
 	@override String get allow => 'Erlauben';
 }
 
@@ -414,14 +414,14 @@ extension on TranslationsDe {
 			'native.exit' => 'App beenden',
 			'native.secondaryTitle' => 'Simultandolmetscher · Zusatzfenster',
 			'microphonePermission.title' => 'Mikrofonberechtigung',
-			'microphonePermission.blockedTitle' => 'Windows blockiert den Mikrofonzugriff',
-			'microphonePermission.request' => ({required Object origin}) => '${origin} fordert für die Sprachaufnahme beim Dolmetschen Zugriff auf das Mikrofon an.',
-			'microphonePermission.blockedDescription' => 'Windows blockiert den Mikrofonzugriff. Prüfen Sie in den Datenschutzeinstellungen den Mikrofonzugriff und den Zugriff für Desktop-Apps. Versuchen Sie es anschließend auf der Webseite erneut.',
-			'microphonePermission.description' => 'Nur diese Webanfrage erlauben. Windows-Datenschutzeinstellungen, eine Stummschaltung oder die Nutzung durch eine andere App können die Aufnahme beeinträchtigen. Diese Berechtigung ändert keine Systemeinstellungen.',
-			'microphonePermission.unknownStatus' => 'Der Zugriffsstatus des Systems ist unbekannt. Das Aufnahmeergebnis zeigt, ob das Gerät verfügbar ist.',
+			'microphonePermission.blockedTitle' => 'Mikrofonzugriff blockiert',
+			'microphonePermission.request' => ({required Object origin}) => '${origin}\nFordert Mikrofonzugriff zur Sprachaufnahme an.',
+			'microphonePermission.blockedDescription' => 'Aktivieren Sie in den Windows-Datenschutzeinstellungen den Mikrofonzugriff für Desktop-Apps und versuchen Sie es erneut.',
+			'microphonePermission.description' => 'Die Erlaubnis bleibt nach einem Neustart erhalten. Der Mikrofonzugriff in Windows muss aktiviert bleiben.',
+			'microphonePermission.unknownStatus' => 'Systemstatus unbekannt. Prüfen Sie das Aufnahmeergebnis.',
 			'microphonePermission.deny' => 'Ablehnen',
 			'microphonePermission.close' => 'Schließen',
-			'microphonePermission.openSettings' => 'Windows-Mikrofoneinstellungen öffnen',
+			'microphonePermission.openSettings' => 'Mikrofoneinstellungen',
 			'microphonePermission.allow' => 'Erlauben',
 			_ => null,
 		};
