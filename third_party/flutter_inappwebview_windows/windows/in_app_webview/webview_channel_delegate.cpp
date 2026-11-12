@@ -30,14 +30,6 @@ namespace flutter_inappwebview_plugin
       };
   }
 
-  WebViewChannelDelegate::CallJsHandlerCallback::CallJsHandlerCallback()
-  {
-    decodeResult = [](const flutter::EncodableValue* value)
-      {
-        return value;
-      };
-  }
-
   WebViewChannelDelegate::CreateWindowCallback::CreateWindowCallback()
   {
     decodeResult = [](const flutter::EncodableValue* value)
@@ -47,14 +39,6 @@ namespace flutter_inappwebview_plugin
         }
         auto handledByClient = std::get<bool>(*value);
         return handledByClient;
-      };
-  }
-
-  WebViewChannelDelegate::PermissionRequestCallback::PermissionRequestCallback()
-  {
-    decodeResult = [](const flutter::EncodableValue* value)
-      {
-        return std::make_shared<PermissionResponse>(std::get<flutter::EncodableMap>(*value));
       };
   }
 

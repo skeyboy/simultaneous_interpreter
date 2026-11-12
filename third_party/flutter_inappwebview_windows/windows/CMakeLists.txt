@@ -27,13 +27,11 @@ if(NOT NUGET)
   message(NOTICE "Nuget is not installed! The flutter_inappwebview_windows plugin requires it. Check https://inappwebview.dev/docs/intro#setup-windows")
 endif()
 
-add_custom_target(${PROJECT_NAME}_DEPENDENCIES_DOWNLOAD ALL)
-add_custom_command(
-  TARGET ${PROJECT_NAME}_DEPENDENCIES_DOWNLOAD PRE_BUILD
+add_custom_target(${PROJECT_NAME}_DEPENDENCIES_DOWNLOAD ALL
   COMMAND ${NUGET} install Microsoft.Windows.ImplementationLibrary -Version ${WIL_VERSION} -ExcludeVersion -OutputDirectory ${CMAKE_BINARY_DIR}/packages
   COMMAND ${NUGET} install Microsoft.Web.WebView2 -Version ${WEBVIEW_VERSION} -ExcludeVersion -OutputDirectory ${CMAKE_BINARY_DIR}/packages
   COMMAND ${NUGET} install nlohmann.json -Version ${NLOHMANN_JSON} -ExcludeVersion -OutputDirectory ${CMAKE_BINARY_DIR}/packages
-  DEPENDS ${NUGET}
+  VERBATIM
 )
 
 # Any new source files that you add to the plugin should be added here.
@@ -47,6 +45,7 @@ list(APPEND PLUGIN_SOURCES
   "utils/string.h"
   "utils/util.h"
   "utils/flutter.h"
+  "utils/webview_host_position.h"
   "utils/base64.cpp"
   "utils/base64.h"
   "types/channel_delegate.cpp"

@@ -273,6 +273,8 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
   final _focusNode = FocusNode();
 
   StreamSubscription? _cursorSubscription;
+  bool _surfaceUpdateInFlight = false;
+  bool _surfaceUpdatePending = false;
 
   @override
   void initState() {
@@ -413,20 +415,26 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
   }
 
   void _reportSurfaceSize() async {
-    final box = _key.currentContext?.findRenderObject() as RenderBox?;
-    if (box != null) {
+    _surfaceUpdatePending = true;
+    if (_surfaceUpdateInFlight) return;
+    _surfaceUpdateInFlight = true;
+    try {
       await _controller.ready;
-      if (!mounted) return;
-      final surface =
-          (box.size, widget.scaleFactor ?? View.of(context).devicePixelRatio);
-      if (surface == _lastSurface) return;
-      _lastSurface = surface;
-      try {
+      while (mounted && _surfaceUpdatePending) {
+        _surfaceUpdatePending = false;
+        final box = _key.currentContext?.findRenderObject() as RenderBox?;
+        if (box == null || !box.hasSize || box.size.isEmpty) continue;
+        final surface =
+            (box.size, widget.scaleFactor ?? View.of(context).devicePixelRatio);
+        if (surface == _lastSurface) continue;
         await _controller._setSize(surface.$1, surface.$2);
-      } catch (_) {
-        _lastSurface = null;
-        rethrow;
+        _lastSurface = surface;
       }
+    } catch (_) {
+      _lastSurface = null;
+      rethrow;
+    } finally {
+      _surfaceUpdateInFlight = false;
     }
   }
 

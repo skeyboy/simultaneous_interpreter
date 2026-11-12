@@ -85,8 +85,11 @@ namespace flutter_inappwebview_plugin
       return nullptr;
     }
 
-    if (last_frame_) {
+    // Flutter may request the texture repeatedly during a native resize, even
+    // when WebView has not produced another frame. Reuse the copied surface.
+    if (last_frame_ && (frame_dirty_ || !surface_)) {
       ProcessFrame(last_frame_);
+      frame_dirty_ = false;
     }
 
     if (surface_) {

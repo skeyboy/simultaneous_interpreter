@@ -55,6 +55,7 @@ namespace flutter_inappwebview_plugin
     SurfaceSizeChangedCallback surface_size_changed_;
     std::atomic<bool> needs_update_ = false;
     winrt::com_ptr<ID3D11Texture2D> last_frame_;
+    bool frame_dirty_ = false;
     std::optional<std::chrono::high_resolution_clock::time_point>
       last_frame_timestamp_;
 

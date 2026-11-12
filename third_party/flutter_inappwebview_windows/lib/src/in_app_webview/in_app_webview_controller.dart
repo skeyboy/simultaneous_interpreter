@@ -1012,7 +1012,10 @@ class WindowsInAppWebViewController extends PlatformInAppWebViewController
                     webviewParams!.androidOnPermissionRequest != null)) ||
             _inAppBrowserEventHandler != null) {
           String origin = call.arguments["origin"];
-          List<String> resources = call.arguments["resources"].cast<String>();
+          // Windows sends COREWEBVIEW2_PERMISSION_KIND integers. Only the
+          // deprecated Android callback needs a list of strings.
+          final resources = (call.arguments["resources"] as List)
+              .map((resource) => resource.toString()).toList();
 
           Map<String, dynamic> arguments =
               call.arguments.cast<String, dynamic>();

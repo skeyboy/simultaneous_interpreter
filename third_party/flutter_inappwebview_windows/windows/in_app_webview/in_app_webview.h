@@ -123,7 +123,7 @@ namespace flutter_inappwebview_plugin
       return surface_.get();
     }
     void setSurfaceSize(size_t width, size_t height, float scale_factor);
-    void setPosition(size_t x, size_t y, float scale_factor);
+    void setPosition(double x, double y, float scale_factor);
     void setCursorPos(double x, double y);
     void setPointerUpdate(int32_t pointer, InAppWebViewPointerEventKind eventKind,
       double x, double y, double size, double pressure);
@@ -191,6 +191,9 @@ namespace flutter_inappwebview_plugin
     SurfaceSizeChangedCallback surfaceSizeChangedCallback_;
     CursorChangedCallback cursorChangedCallback_;
     float scaleFactor_ = 1.0;
+    std::optional<std::pair<double, double>> widgetPosition_;
+    std::optional<int> positionDelegate_;
+    void updateHostPosition();
     POINT lastCursorPos_ = { 0, 0 };
     VirtualKeyState virtualKeys_;
 

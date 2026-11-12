@@ -128,6 +128,7 @@ namespace flutter_inappwebview_plugin
       if (SUCCEEDED(frame->get_Surface(frame_surface.put()))) {
         last_frame_ =
           TryGetDXGIInterfaceFromObject<ID3D11Texture2D>(frame_surface);
+        frame_dirty_ = last_frame_ != nullptr;
         has_frame = !ShouldDropFrame();
       }
     }

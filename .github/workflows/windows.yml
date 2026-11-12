@@ -68,6 +68,7 @@ jobs:
         env:
           STARTUP_URL: ${{ inputs.startup_url }}
         run: ./tool/package_windows.ps1 -Architecture '${{ matrix.architecture }}' -StartupUrl $env:STARTUP_URL
+      - run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tool/test_windows_webview_callback.ps1 -Workspace "$env:GITHUB_WORKSPACE" -Architecture ${{ matrix.architecture }}
       - uses: actions/upload-artifact@v4
         with:
           name: simultaneous-interpreter-windows-${{ matrix.architecture }}

@@ -14,6 +14,7 @@
 #include "../utils/map.h"
 #include "../utils/strconv.h"
 #include "../utils/string.h"
+#include "../utils/webview_host_position.h"
 #include "../webview_environment/webview_environment_manager.h"
 #include "in_app_webview.h"
 #include "in_app_webview_manager.h"
@@ -38,6 +39,14 @@ namespace flutter_inappwebview_plugin
         std::cerr << "Cannot create InAppWebView surface." << std::endl;
       }
       registerSurfaceEventHandlers();
+      positionDelegate_ = plugin->registrar->RegisterTopLevelWindowProcDelegate(
+        [this](HWND, UINT message, WPARAM, LPARAM) -> std::optional<LRESULT> {
+          if (message == WM_MOVE || message == WM_SIZE ||
+              message == WM_WINDOWPOSCHANGED || message == WM_DPICHANGED) {
+            updateHostPosition();
+          }
+          return std::nullopt;
+        });
     }
     else {
       this->webViewController->put_IsVisible(true);
@@ -635,7 +644,7 @@ namespace flutter_inappwebview_plugin
                 {
                   if (lifetime.expired()) return;
                   std::string json = "null";
-                  if (response.has_value() && !response.value()->IsNull()) {
+                  if (response.has_value() && response.value() && !response.value()->IsNull()) {
                     json = std::get<std::string>(*(response.value()));
                   }
 
@@ -783,6 +792,21 @@ namespace flutter_inappwebview_plugin
       {
         wil::com_ptr<ICoreWebView2Deferral> deferral;
         if (channelDelegate && succeededOrLog(args->GetDeferral(&deferral))) {
+          // The Dart reply outlives this event invocation. Own the COM args,
+          // avoid retaining this, and complete a late reply as DENY.
+          wil::com_ptr<ICoreWebView2PermissionRequestedEventArgs> permissionArgs = args;
+          wil::com_ptr<ICoreWebView2PermissionRequestedEventArgs3> args3;
+          if (SUCCEEDED(args->QueryInterface(IID_PPV_ARGS(&args3)))) {
+            failedLog(args3->put_SavesInProfile(FALSE));
+          }
+          const std::weak_ptr<bool> lifetime = callback_lifetime_;
+          auto completed = std::make_shared<bool>(false);
+          auto complete = [permissionArgs, deferral, lifetime, completed](COREWEBVIEW2_PERMISSION_STATE state) {
+            if (*completed) return;
+            *completed = true;
+            failedLog(permissionArgs->put_State(lifetime.expired() ? COREWEBVIEW2_PERMISSION_STATE_DENY : state));
+            failedLog(deferral->Complete());
+          };
           wil::unique_cotaskmem_string uri;
           std::string url = SUCCEEDED(args->get_Uri(&uri)) ? wide_to_utf8(uri.get()) : "";
 
@@ -790,33 +814,31 @@ namespace flutter_inappwebview_plugin
           failedAndLog(args->get_PermissionKind(&resource));
 
           auto callback = std::make_unique<WebViewChannelDelegate::PermissionRequestCallback>();
-          auto defaultBehaviour = [this, deferral, args](const std::optional<const std::shared_ptr<PermissionResponse>> permissionResponse)
+          auto defaultBehaviour = [complete](const std::optional<const std::shared_ptr<PermissionResponse>> permissionResponse)
             {
-              failedLog(args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY));
-              failedLog(deferral->Complete());
+              complete(COREWEBVIEW2_PERMISSION_STATE_DENY);
             };
-          callback->nonNullSuccess = [this, deferral, args](const std::shared_ptr<PermissionResponse> permissionResponse)
+          callback->nonNullSuccess = [complete](const std::shared_ptr<PermissionResponse> permissionResponse)
             {
               auto action = permissionResponse->action;
               if (action.has_value()) {
                 switch (action.value()) {
                 case PermissionResponseActionType::grant:
-                  failedLog(args->put_State(COREWEBVIEW2_PERMISSION_STATE_ALLOW));
+                  complete(COREWEBVIEW2_PERMISSION_STATE_ALLOW);
                   break;
                 case PermissionResponseActionType::prompt:
-                  failedLog(args->put_State(COREWEBVIEW2_PERMISSION_STATE_DEFAULT));
+                  complete(COREWEBVIEW2_PERMISSION_STATE_DEFAULT);
                   break;
                 default:
-                  failedLog(args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY));
+                  complete(COREWEBVIEW2_PERMISSION_STATE_DENY);
                   break;
                 }
-                failedLog(deferral->Complete());
                 return false;
               }
               return true;
             };
           callback->defaultBehaviour = defaultBehaviour;
-          callback->error = [this, defaultBehaviour](const std::string& error_code, const std::string& error_message, const flutter::EncodableValue* error_details)
+          callback->error = [defaultBehaviour](const std::string& error_code, const std::string& error_message, const flutter::EncodableValue* error_details)
             {
               debugLog(error_code + ", " + error_message);
               defaultBehaviour(std::nullopt);
@@ -1638,33 +1660,25 @@ namespace flutter_inappwebview_plugin
   }
 
 
-  void InAppWebView::setPosition(size_t x, size_t y, float scale_factor)
+  void InAppWebView::setPosition(double x, double y, float scale_factor)
   {
-    if (!webViewController || !plugin || !plugin->registrar) {
+    widgetPosition_ = std::make_pair(x, y);
+    scaleFactor_ = scale_factor;
+    updateHostPosition();
+  }
+
+  void InAppWebView::updateHostPosition()
+  {
+    if (!webViewController || !plugin || !plugin->registrar || !widgetPosition_) {
       return;
     }
 
-    if (x >= 0 && y >= 0) {
-      scaleFactor_ = scale_factor;
-      auto scaled_x = static_cast<int>(x * scale_factor);
-      auto scaled_y = static_cast<int>(y * scale_factor);
-
-      auto titleBarHeight = ((GetSystemMetrics(SM_CYCAPTION) + GetSystemMetrics(SM_CYFRAME)) * scale_factor) + GetSystemMetrics(SM_CXPADDEDBORDER);
-      auto borderWidth = (GetSystemMetrics(SM_CXBORDER) + GetSystemMetrics(SM_CXPADDEDBORDER)) * scale_factor;
-
-      RECT flutterWindowRect;
-      HWND flutterWindowHWnd = plugin->registrar->GetView()->GetNativeWindow();
-      GetWindowRect(flutterWindowHWnd, &flutterWindowRect);
-
-      HWND webViewHWnd;
-      if (succeededOrLog(webViewController->get_ParentWindow(&webViewHWnd))) {
-        ::SetWindowPos(webViewHWnd,
-          nullptr,
-          static_cast<int>(flutterWindowRect.left + scaled_x - borderWidth),
-          static_cast<int>(flutterWindowRect.top + scaled_y - titleBarHeight),
-          0, 0,
-          SWP_NOZORDER | SWP_NOSIZE | SWP_NOACTIVATE);
-      }
+    HWND host = nullptr;
+    bool moved = false;
+    if (succeededOrLog(webViewController->get_ParentWindow(&host)) &&
+        UpdateWebViewHostPosition(plugin->registrar->GetView()->GetNativeWindow(),
+          host, widgetPosition_->first, widgetPosition_->second, scaleFactor_, &moved) && moved) {
+      failedLog(webViewController->NotifyParentWindowPositionChanged());
     }
   }
 
@@ -1756,6 +1770,9 @@ namespace flutter_inappwebview_plugin
 
   void InAppWebView::setPointerButtonState(InAppWebViewPointerButton button, bool is_down)
   {
+    // Layout and non-client changes may finish after the top-level callback.
+    // Synchronize once more before input can open a native select/context menu.
+    updateHostPosition();
     if (!webViewCompositionController) {
       return;
     }
@@ -1868,6 +1885,9 @@ namespace flutter_inappwebview_plugin
 
   InAppWebView::~InAppWebView()
   {
+    if (positionDelegate_ && plugin && plugin->registrar) {
+      plugin->registrar->UnregisterTopLevelWindowProcDelegate(*positionDelegate_);
+    }
     callback_lifetime_.reset();
     debugLog("dealloc InAppWebView");
     userContentController = nullptr;

@@ -1,5 +1,49 @@
 # Local Windows lifecycle patch
 
+## Microphone permissions and null permission replies
+
+Without an onPermissionRequest callback, Dart returns null. The upstream
+PermissionRequestCallback decoder dereferenced that null before reaching its
+default DENY branch. Treat null, explicit null and non-map replies as absent;
+test missing implementation, error and valid grant replies as well. Run
+`tool/test_windows_webview_callback.ps1 -Workspace C:\si-microphone-1111 -Permission`.
+
+PermissionRequested now retains its COM event args through the async reply,
+does not capture the WebView's raw this in reply closures, denies late replies
+after destruction, and completes the deferral once. SavesInProfile is disabled
+when supported so new host decisions do not silently become permanent site
+permissions. The deprecated Android callback string conversion is isolated
+from Windows integer permission resources. Dart's AssetWebView explicitly
+grants only microphone requests from its secure configured/current origin.
+
+## Native select/context menu screen coordinates
+
+The texture-backed view's hidden owned HWND used estimated title-bar/border
+metrics and was repositioned only when Dart's cached widget geometry changed.
+Moving/maximizing the app or changing normal/floating frame styles could leave
+native HTML select menus anchored at an old screen position although the texture
+and pointer hit testing remained correct. WebView2 was also never notified of
+parent position changes.
+
+Map the signed, fractional logical widget offset through the Flutter HWND's
+actual client origin with ClientToScreen, align the host's client origin, and
+call NotifyParentWindowPositionChanged. Subscribe to top-level geometry messages
+and resync before pointer button input; unregister the delegate on teardown.
+Keep the separate owned HWND required by the composition path. The host
+mirrors the root window's topmost state so dropdowns remain visible above
+floating windows, and unchanged geometry does not trigger redundant moves.
+Run `tool/test_windows_webview_position.ps1 -Workspace C:\si` to exercise window
+movement, frame switching, maximize/restore, topmost synchronization, negative
+positions and 100/125/150/200% scale inputs using real Win32 HWNDs.
+
+## Null JavaScript handler replies and CMake dependency target
+
+Loading `http://192.168.0.15:8081/interpreter` reproduced a native access violation (`0xc0000005`) in `flutter_inappwebview_windows_plugin.dll`. The native stack runs from `StandardMethodCodec::DecodeAndProcessResponseEnvelopeInternal` through the JS handler callback to `EncodableValue::IsNull`. Flutter represents a successful Dart `null` reply as a null pointer. The upstream `CallJsHandlerCallback` wraps this pointer in an engaged optional; the reply closure checks only `has_value()` and then dereferences the null pointer. Unknown JS handlers and built-in handlers with no return value can trigger this path.
+
+Normalize both null pointers and null EncodableValues to `std::nullopt` in the callback decoder, and retain a defensive pointer check in the JS response closure. Empty results resolve the JS promise with `null`; JSON responses and the existing weak lifetime guard remain intact. The callback constructor is inline so its real MethodResult success path can be tested without linking a WebView engine. Run `tool/test_windows_webview_callback.ps1 -Workspace C:\si` after building Windows; it verifies empty success, explicit null, JSON, and NotImplemented.
+
+The NuGet commands now live directly in `add_custom_target(... ALL COMMAND ...)`. This preserves the dependency-download target and removes the unsupported `add_custom_command(TARGET ... DEPENDS ...)` signature that produces CMP0175 warnings with newer CMake.
+
 Based on flutter_inappwebview_windows 0.6.0, with the upstream LICENSE retained.
 
 The manager keeps static compositor/graphics/dispatcher objects beyond engine lifetime. On the tested Windows 11 ARM64 environment this produced dcomp.dll exception 0xe0464645 during process teardown. Track live managers and close/release shared composition resources when the last manager is destroyed on the platform thread. Multiple engines retain shared resources until the last one closes. No changes to Dart API or message protocol.
@@ -15,3 +59,19 @@ The local fix separates raster callback state from platform capture ownership. D
 CallJsHandler response/error closures also capture a weak lifetime token, invalidated before InAppWebView teardown, so late Dart replies cannot evaluate JavaScript on a freed view. These fixes target concrete lifetime violations; no crash dump was available for the reported Lost connection to device, and the first unpatched lifecycle test passed, so the exact reported crash attribution remains unconfirmed.
 
 Regression: build Debug with WINDOW_LIFECYCLE_SMOKE_TEST=true and SKIP_DEV_PAGE=true, then run tool/test_windows_lifecycle.ps1. It creates two child engines per cycle, observes pending runtimeBridge RPC through the native log broker, closes both children, and repeats four times before explicit application exit. Default builds do not run this test; debug control methods are excluded from Release. The supported Windows SDK uses the GPU texture path; the older pixel-buffer path is retained but not exercised by that integration test.
+
+## Live resize work reduction
+
+Continuous layout updates previously issued unbounded asynchronous setSize calls.
+Keep one native resize in flight and replace pending sizes with the latest layout;
+the last requested size is always applied. The interaction performance regression
+blocks native size completion during 100 layouts and requires exactly two calls
+(first and final), while repeated pointer clicks still require zero size calls.
+
+The GPU texture bridge previously copied and flushed last_frame_ on every Flutter
+texture read, including repeated reads of the same WebView frame during resize.
+Mark incoming capture frames dirty and reuse the copied GPU surface until a new
+frame arrives (or the surface must be recreated after capture resumes). The
+existing AddRef/release descriptor lifetime and mutex protection remain in place.
+The runner also stops forcing synchronous child painting on every WM_SIZE;
+Flutter renders after its own metrics/frame scheduling.

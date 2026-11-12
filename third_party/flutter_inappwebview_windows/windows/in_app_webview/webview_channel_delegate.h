@@ -33,7 +33,14 @@ namespace flutter_inappwebview_plugin
 
     class CallJsHandlerCallback : public BaseCallbackResult<const flutter::EncodableValue*> {
     public:
-      CallJsHandlerCallback();
+      CallJsHandlerCallback() {
+        decodeResult = [](const flutter::EncodableValue* value) -> std::optional<const flutter::EncodableValue*> {
+          // StandardMethodCodec represents a successful Dart null as nullptr.
+          // Never wrap it in an engaged optional and pass it to the JS reply.
+          if (!value || value->IsNull()) return std::nullopt;
+          return value;
+        };
+      }
       ~CallJsHandlerCallback() = default;
     };
 
@@ -45,7 +52,14 @@ namespace flutter_inappwebview_plugin
 
     class PermissionRequestCallback : public BaseCallbackResult<const std::shared_ptr<PermissionResponse>> {
     public:
-      PermissionRequestCallback();
+      PermissionRequestCallback() {
+        decodeResult = [](const flutter::EncodableValue* value) -> std::optional<const std::shared_ptr<PermissionResponse>> {
+          if (!value) return std::nullopt;
+          const auto* map = std::get_if<flutter::EncodableMap>(value);
+          if (!map) return std::nullopt;
+          return std::make_shared<PermissionResponse>(*map);
+        };
+      }
       ~PermissionRequestCallback() = default;
     };
 
