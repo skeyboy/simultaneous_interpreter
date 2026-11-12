@@ -1,3 +1,4 @@
+import 'package:interpreter_localization/interpreter_localization.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +35,8 @@ class DelayedReadTransport extends MemoryTransport {
 }
 
 void main() {
+  setUp(() => LocaleSettings.setLocale(AppLocale.zhCn));
+  tearDown(() => LocaleSettings.setLocale(AppLocale.en));
   testWidgets(
     'pause holds in-flight results until resume without losing logs',
     (tester) async {
@@ -41,7 +44,12 @@ void main() {
       final logger = AppLogger(transport);
       logger.info('initial');
       await logger.flush();
-      await tester.pumpWidget(MaterialApp(home: LogViewerPage(logger: logger)));
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => TranslationProvider(child: child!),
+          home: LogViewerPage(logger: logger),
+        ),
+      );
       await tester.pump();
       transport.pendingRead = Completer();
       logger.info('delayed-entry');
@@ -117,7 +125,12 @@ void main() {
       logger.info('alpha', source: 'startup');
       logger.error('beta', source: 'bridge');
       await logger.flush();
-      await tester.pumpWidget(MaterialApp(home: LogViewerPage(logger: logger)));
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => TranslationProvider(child: child!),
+          home: LogViewerPage(logger: logger),
+        ),
+      );
       await tester.pump();
       expect(find.textContaining('alpha', findRichText: true), findsOneWidget);
       expect(find.textContaining('beta', findRichText: true), findsOneWidget);

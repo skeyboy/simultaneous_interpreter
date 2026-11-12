@@ -1,3 +1,4 @@
+import 'package:interpreter_localization/interpreter_localization.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'app_logger.dart';
@@ -38,7 +39,7 @@ class _LogViewerPageState extends State<LogViewerPage> {
           failure = null;
         });
     } catch (error) {
-      if (mounted) setState(() => failure = '日志读取失败：$error');
+      if (mounted) setState(() => failure = '$error');
     } finally {
       loading = false;
     }
@@ -52,21 +53,22 @@ class _LogViewerPageState extends State<LogViewerPage> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = Translations.of(context);
     final visible = buffer.visible(search: search, level: level);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('译员同传 · 日志'),
+        title: Text(strings.logs.title),
         actions: [
           TextButton(
             onPressed: () {
               setState(() => paused = !paused);
               if (!paused) refresh();
             },
-            child: Text(paused ? '继续' : '暂停'),
+            child: Text(paused ? strings.logs.resume : strings.logs.pause),
           ),
           TextButton(
             onPressed: () => setState(buffer.clear),
-            child: const Text('清空显示'),
+            child: Text(strings.logs.clear),
           ),
         ],
       ),
@@ -79,8 +81,8 @@ class _LogViewerPageState extends State<LogViewerPage> {
                 Expanded(
                   child: TextField(
                     key: const ValueKey('log-search'),
-                    decoration: const InputDecoration(
-                      labelText: '搜索消息、来源或窗口 ID',
+                    decoration: InputDecoration(
+                      labelText: strings.logs.search,
                       border: OutlineInputBorder(),
                     ),
                     onChanged: (value) => setState(() => search = value),
@@ -90,7 +92,10 @@ class _LogViewerPageState extends State<LogViewerPage> {
                 DropdownButton<String>(
                   value: level,
                   items: [
-                    const DropdownMenuItem(value: 'all', child: Text('全部级别')),
+                    DropdownMenuItem(
+                      value: 'all',
+                      child: Text(strings.logs.allLevels),
+                    ),
                     for (final value in AppLogger.levels)
                       DropdownMenuItem(
                         value: value,
@@ -106,7 +111,7 @@ class _LogViewerPageState extends State<LogViewerPage> {
             Padding(
               padding: const EdgeInsets.all(8),
               child: Text(
-                failure!,
+                strings.logs.readFailed(error: failure!),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
@@ -114,13 +119,13 @@ class _LogViewerPageState extends State<LogViewerPage> {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Text('显示 ${visible.length} 条 · 缓存最多 1000 条 · 最新在前'),
+              child: Text(strings.logs.summary(count: visible.length)),
             ),
           ),
           const Divider(),
           Expanded(
             child: visible.isEmpty
-                ? const Center(child: Text('暂无匹配日志'))
+                ? Center(child: Text(strings.logs.empty))
                 : ListView.builder(
                     itemCount: visible.length,
                     itemBuilder: (context, index) {
@@ -136,7 +141,7 @@ class _LogViewerPageState extends State<LogViewerPage> {
                           vertical: 6,
                         ),
                         child: SelectableText(
-                          '${row['time']} [${row['level']}] [${row['source']}] 窗口 ${row['windowId']}  ${row['message']}'
+                          '${row['time']} [${row['level']}] [${row['source']}] ${strings.logs.window} ${row['windowId']}  ${row['message']}'
                           '${row['data'] == null ? '' : '\n${row['data']}'}'
                           '${row['error'] == null ? '' : '\n${row['error']}'}'
                           '${row['stackTrace'] == null ? '' : '\n${row['stackTrace']}'}',
