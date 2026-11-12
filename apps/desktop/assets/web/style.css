@@ -1,1 +1,11 @@
-body{font:16px system-ui;background:#f3f6fc;color:#172a48;margin:0}main{max-width:800px;margin:64px auto;padding:32px;background:white;border-radius:20px}button{padding:12px 20px;margin:8px;border:0;border-radius:8px;background:#3158ad;color:white;cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf1f8;padding:20px}
+body{font:16px/1.6 system-ui;background:#f3f6fc;color:#172a48;margin:0}
+main{max-width:960px;margin:32px auto;padding:32px;background:white;border-radius:20px}
+h1{font-size:28px}h2{font-size:20px}section{border-top:1px solid #dce3ef;margin-top:24px;padding-top:12px}
+button{font:inherit;padding:10px 16px;margin:4px;border:0;border-radius:8px;background:#3158ad;color:white;cursor:pointer}
+button:disabled{background:#dce3ef;color:#52617a;cursor:default}
+button:focus-visible{outline:3px solid #172a48;outline-offset:3px}
+form label{display:inline-flex;align-items:center;gap:6px;margin:4px;max-width:100%}
+input,select{font:inherit;padding:8px;border:1px solid #dce3ef;border-radius:8px;min-width:0;max-width:100%;box-sizing:border-box}
+input[type=number]{width:100px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf1f8;padding:20px;border-radius:8px}
+@media(max-width:600px){main{margin:12px;padding:16px}h1{font-size:24px}button{margin:4px 0;max-width:100%}}

@@ -1,4 +1,102 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>译员同传</title>
-<link rel="stylesheet" href="style.css"><script src="bridge.js" defer></script><script src="window_demo.js" defer></script><script src="app.js" defer></script></head>
-<body><main><h1>译员同传</h1><p>本地 Asset 网页 · Flutter ↔ Web 桥接演示</p><button id="info">获取应用信息</button><button id="ping">测试 Ping</button><button id="complex">JS → Flutter 复杂对象</button><button id="array">数组</button><button id="empty">空参数 / 空返回</button><p><button id="custom-window">带参数创建窗口</button><button id="window-context">读取创建参数</button><button id="multi-handler">多 handler 验证</button><button id="runtime-handler">调用动态 handler</button><button id="open-logs">查看日志</button><button id="write-log">发送 JS 日志</button><button id="new-window">新建原生窗口</button><button id="pin-window">当前窗口置顶</button><button id="unpin-window">取消置顶</button><button id="window-state">窗口状态</button><button id="window-test">验证窗口功能</button></p><pre id="output" aria-live="polite">等待桥接就绪…</pre></main></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title data-i18n="pageTitle">Simultaneous Interpreter · Bridge demo</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="bridge.js" defer></script>
+  <script src="locales.g.js" defer></script>
+  <script src="i18n.js" defer></script>
+  <script src="window_demo.js" defer></script>
+  <script src="microphone_demo.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body><main>
+  <h1 data-i18n="heading">Flutter ↔ Web bridge demo</h1>
+  <p id="bridge-status" role="status" data-i18n="bridgeWaiting">Waiting for the bridge…</p>
+  <section id="microphone-demo">
+    <h2 data-i18n="microphoneHeading">Microphone hardware check</h2>
+    <p><span data-i18n="microphoneDescription">Checks microphone tracks and input levels locally. Audio is never saved, uploaded or played. Speak to see the level; manual checks stop automatically after 30 seconds.</span></p>
+    <button id="microphone-start" data-i18n="microphoneStart">Start check</button>
+    <button id="microphone-stop" disabled data-i18n="microphoneStop">Stop and release</button>
+    <button id="microphone-verify" data-i18n="microphoneVerify">Auto verify (release after 2 seconds)</button>
+    <p id="microphone-status" role="status" data-i18n="microphoneIdle">Not checked yet</p>
+    <label><span data-i18n="inputLevel">Input level</span><meter id="microphone-level" min="0" max="1" value="0">0</meter></label>
+    <pre id="microphone-output" aria-live="polite" data-i18n="microphonePrompt">Start a check to request microphone access</pre>
+  </section>
+  <section>
+    <h2 data-i18n="promiseHeading">JS → Flutter: native Promise and SDK</h2>
+    <p><span data-i18n="promiseDescription">Wait for interpreter.ready() first. Native callHandler returns {ok, result/error}; SDK call returns result or throws an Error with a code.</span></p>
+    <button id="raw-call" data-i18n="rawCall">Native callHandler: window state</button>
+    <button id="raw-error" data-i18n="rawError">Native error: INVALID_REQUEST</button>
+    <button id="sdk-error" data-i18n="sdkError">SDK error: METHOD_NOT_FOUND</button>
+    <button id="info" data-i18n="appInfo">Get app info</button>
+    <button id="ping" data-i18n="ping">Test Ping</button>
+    <button id="complex" data-i18n="complex">Chinese text and nested objects</button>
+    <button id="array" data-i18n="array">Array</button>
+    <button id="empty" data-i18n="empty">Omit data (defaults to {})</button>
+    <button id="null" data-i18n="nullData">Explicit null (returns null)</button>
+  </section>
+  <section>
+    <h2 data-i18n="handlersHeading">Named handlers and dynamic registration</h2>
+    <p><span data-i18n="handlersDescription">The multi-handler check calls windowBridge, logBridge and echoBridge (key: invoke), and verifies that logBridge cannot call window methods. Register the dynamic handler using the Flutter toolbar extension button; remove it and call again to see the failure.</span></p>
+    <button id="multi-handler" data-i18n="multiHandler">Verify multiple handlers</button>
+    <button id="runtime-handler" data-i18n="runtimeHandler">Call runtimeBridge</button>
+    <button id="open-logs" data-i18n="openLogs">View logs</button>
+    <button id="write-log" data-i18n="writeLog">Send JS log (returns null)</button>
+  </section>
+  <section>
+    <h2 data-i18n="windowsHeading">Native windows</h2>
+    <button id="new-window" data-i18n="newWindow">Create native window</button>
+    <button id="custom-window" data-i18n="customWindow">Create window with parameters</button>
+    <button id="window-context" data-i18n="windowContext">Read current window creation parameters</button>
+    <button id="pin-window" data-i18n="pinWindow">Keep current window on top</button>
+    <button id="unpin-window" data-i18n="unpinWindow">Stop keeping window on top</button>
+    <button id="restore-normal" data-i18n="restoreNormal">Restore normal window (cached bounds)</button>
+    <p><span data-i18n="pinDescription">The pin buttons call interpreterSetPinned directly with a single boolean: true to pin, false to unpin.</span></p>
+    <form id="window-size-form">
+      <label><span data-i18n="width">Width</span><input id="window-width" type="number" min="160" max="4096" step="1" data-i18n-placeholder="keep" placeholder="Keep"></label>
+      <label><span data-i18n="height">Height</span><input id="window-height" type="number" min="120" max="2160" step="1" data-i18n-placeholder="keep" placeholder="Keep"></label>
+      <label>X <input id="window-x" type="number" min="-32768" max="32767" step="1" data-i18n-placeholder="automatic" placeholder="Automatic/cached"></label>
+      <label>Y <input id="window-y" type="number" min="-32768" max="32767" step="1" data-i18n-placeholder="automatic" placeholder="Automatic/cached"></label>
+      <label><span data-i18n="windowMode">Window mode</span><select id="window-mode">
+        <option value="" data-i18n="keepMode">Keep current mode</option>
+        <option value="floating" data-i18n="floating">floating (floating window)</option>
+        <option value="normal" data-i18n="normal">normal (standard window)</option>
+      </select></label>
+      <label><span data-i18n="resizePolicy">Floating resize policy</span><select id="window-resizable">
+        <option value="" data-i18n="keepResize">Keep current (disabled by default when floating)</option>
+        <option value="true" data-i18n="allowResize">Allow resizing</option>
+        <option value="false" data-i18n="disableResize">Disable resizing</option>
+      </select></label>
+      <button type="submit" data-i18n="resize">Resize window</button>
+    </form>
+    <p><span data-i18n="sizeDescription">All interpreterSetWindowSize fields are optional. Width and height are web viewport logical pixels (innerWidth/innerHeight), excluding the Flutter toolbar and status area. X/Y are physical screen coordinates of the outer window top-left. The first floating position has a 24 logical pixel top-right margin. Returning to normal restores cached bounds before applying explicit positions.</span></p>
+    <p><span data-i18n="modeDescription">Empty fields are omitted. Switching to normal restores its position, size and controls before applying supplied dimensions. Floating defaults to always on top, draggable and not resizable. Allow resizing enables edge resizing independently of pinning.</span></p>
+    <p><span data-i18n="normalDescription">Normal mode always allows resizing and restores the title bar, system menu and maximize/minimize/close controls. resizable: false only applies in floating mode.</span></p>
+    <button id="window-state" data-i18n="windowState">SDK: window state</button>
+    <button id="window-test" data-i18n="windowTest">Verify window features</button>
+    <p><span data-i18n="windowTestDescription">The check toggles and restores the current pin state, then creates a child window with Chinese parameters. Read its creation parameters in the child window and close it manually when finished.</span></p>
+  </section>
+  <section>
+    <h2 data-i18n="languageHeading">App language</h2>
+    <p><span data-i18n="languageDescription">changeLang uses the first item of a language array (e.g. ['en']) to switch the app language. The default follows the device; system restores that setting. Chinese and English are supported, with English fallback.</span></p>
+    <button id="lang-zh" data-i18n="chinese">中文</button>
+    <button id="lang-en">English</button>
+    <button id="lang-system" data-i18n="systemLanguage">Follow device language</button>
+  </section>
+  <section>
+    <h2 data-i18n="results">Call results</h2>
+    <pre id="output" aria-live="polite" data-i18n="waiting">Waiting for a call…</pre>
+  </section>
+  <section>
+    <h2 data-i18n="messagesHeading">Flutter → JS: receiveFlutter</h2>
+    <p><span data-i18n="messagesDescription">Click the Flutter toolbar message or counter button to see {key, data}. Handle native.message / native.counter by key. Sending only confirms script execution; it does not wait for a web business response.</span></p>
+    <button id="listen" data-i18n="listen">Start listening</button>
+    <button id="unlisten" data-i18n="unlisten">Stop listening</button>
+    <p><span id="listener-status" role="status"></span> · <span data-i18n="counter">Native count:</span><span id="counter">—</span></p>
+    <pre id="message-output" aria-live="polite" data-i18n="noMessages">No Flutter messages received yet</pre>
+  </section>
+</main></body>
+</html>

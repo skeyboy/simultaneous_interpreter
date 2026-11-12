@@ -2,7 +2,19 @@ import 'dart:io';
 
 Future<void> main() async {
   final root = File.fromUri(Platform.script).parent.parent.path;
-  for (final package in ['modules/localization', 'apps/desktop']) {
+  final web = await Process.start(
+    'node',
+    ['tool/generate_web_i18n.cjs'],
+    workingDirectory: root,
+    mode: ProcessStartMode.inheritStdio,
+  );
+  final webCode = await web.exitCode;
+  if (webCode != 0) exit(webCode);
+  for (final package in [
+    'modules/localization',
+    'modules/interpretation',
+    'apps/desktop',
+  ]) {
     final process = await Process.start(
       Platform.resolvedExecutable,
       package == 'modules/localization'
@@ -15,4 +27,3 @@ Future<void> main() async {
     if (code != 0) exit(code);
   }
 }
-

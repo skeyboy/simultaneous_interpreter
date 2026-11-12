@@ -6,12 +6,27 @@ Future<void> main() async {
   final checks = <(String, List<String>, String)>[
     (flutter, ['analyze', '--no-pub'], root),
     (Platform.resolvedExecutable, ['test'], '$root/modules/web_bridge'),
+    (
+      Platform.resolvedExecutable,
+      ['test'],
+      '$root/modules/web_bridge_generator',
+    ),
     (Platform.resolvedExecutable, ['test'], '$root/modules/web_server'),
     (flutter, ['test', '--no-pub'], '$root/modules/interpretation'),
     (flutter, ['test', '--no-pub'], '$root/modules/logging'),
     (flutter, ['test', '--no-pub'], '$root/apps/desktop'),
     ('node', ['tool/test_bridge.cjs'], root),
-    for (final name in ['bridge.js', 'app.js', 'window_demo.js'])
+    ('node', ['tool/test_window_drag.cjs'], root),
+    ('node', ['tool/test_microphone_demo.cjs'], root),
+    ('node', ['tool/test_i18n.cjs'], root),
+    for (final name in [
+      'bridge.js',
+      'app.js',
+      'window_demo.js',
+      'microphone_demo.js',
+      'i18n.js',
+      'locales.g.js',
+    ])
       ('node', ['--check', 'apps/desktop/assets/web/$name'], root),
   ];
   for (final (executable, arguments, directory) in checks) {

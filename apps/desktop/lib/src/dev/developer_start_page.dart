@@ -1,3 +1,4 @@
+import 'package:interpreter_localization/interpreter_localization.dart';
 import 'package:flutter/material.dart';
 import '../web_page_url.dart';
 
@@ -11,8 +12,8 @@ class DeveloperStartPage extends StatefulWidget {
     this.onLoadUrl,
   });
   final VoidCallback? onOpenLogs;
-  final ValueChanged<String>? onLoadUrl;
   final ValueChanged<String?> onEnter;
+  final ValueChanged<String>? onLoadUrl;
   final bool busy;
   final String? errorText;
   @override
@@ -23,11 +24,14 @@ class _DeveloperStartPageState extends State<DeveloperStartPage> {
   final directory = TextEditingController();
   final url = TextEditingController();
   final urlForm = GlobalKey<FormState>();
+
   void loadUrl() {
-    if (!widget.busy && widget.onLoadUrl != null && urlForm.currentState!.validate()) {
+    if (widget.busy || widget.onLoadUrl == null) return;
+    if (urlForm.currentState!.validate()) {
       widget.onLoadUrl!(url.text.trim());
     }
   }
+
   @override
   void dispose() {
     directory.dispose();
@@ -37,7 +41,7 @@ class _DeveloperStartPageState extends State<DeveloperStartPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('译员同传 · 开发启动页')),
+    appBar: AppBar(title: Text(Translations.of(context).developer.title)),
     body: Center(
       child: SingleChildScrollView(
         child: ConstrainedBox(
@@ -49,51 +53,24 @@ class _DeveloperStartPageState extends State<DeveloperStartPage> {
               children: [
                 const Icon(Icons.developer_mode, size: 48),
                 const SizedBox(height: 16),
-                Text('开发模式', style: Theme.of(context).textTheme.headlineSmall),
+                Text(
+                  Translations.of(context).developer.heading,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
                 const SizedBox(height: 8),
-                const Text('指定包含 index.html 的目录，启动本地静态服务后进入应用。'),
+                Text(Translations.of(context).developer.description),
                 const SizedBox(height: 24),
                 TextField(
                   key: const ValueKey('html-directory'),
                   controller: directory,
                   enabled: !widget.busy,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     border: OutlineInputBorder(),
-                    labelText: 'HTML 目录',
-                    hintText: '留空使用内置 demo，支持绝对目录路径',
+                    labelText: Translations.of(context).developer.directory,
+                    hintText: Translations.of(context).developer.directoryHint,
                   ),
                 ),
-                if (widget.onLoadUrl != null) ...[
-                  const SizedBox(height: 16),
-                  Form(key: urlForm, child: TextFormField(
-                    key: const ValueKey('web-url'), controller: url,
-                    enabled: !widget.busy, textInputAction: TextInputAction.go,
-                    decoration: const InputDecoration(labelText: '网页 URL'),
-                    validator: (value) {
-                      try { parseWebPageUrl(value ?? ''); return null; }
-                      on FormatException catch (error) { return error.message; }
-                    },
-                    onFieldSubmitted: (_) => loadUrl(),
-                  )),
-                  FilledButton(key: const ValueKey('load-web-url'),
-                    onPressed: widget.busy ? null : loadUrl, child: const Text('加载网页')),
-                ],
-                if (widget.errorText != null) ...[
-                  const SizedBox(height: 12),
-                  SelectableText(
-                    widget.errorText!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 24),
-                if (widget.onOpenLogs != null)
-                  TextButton.icon(
-                    onPressed: widget.onOpenLogs,
-                    icon: const Icon(Icons.article_outlined),
-                    label: const Text('查看日志'),
-                  ),
                 FilledButton.icon(
                   key: const ValueKey('enter-business-app'),
                   onPressed: widget.busy
@@ -110,8 +87,65 @@ class _DeveloperStartPageState extends State<DeveloperStartPage> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.arrow_forward),
-                  label: Text(widget.busy ? '正在启动…' : '启动服务并进入应用'),
+                  label: Text(
+                    widget.busy
+                        ? Translations.of(context).developer.starting
+                        : Translations.of(context).developer.start,
+                  ),
                 ),
+                if (widget.onLoadUrl != null) ...[
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Divider(),
+                  ),
+                  Form(
+                    key: urlForm,
+                    child: TextFormField(
+                      key: const ValueKey('web-url'),
+                      controller: url,
+                      enabled: !widget.busy,
+                      keyboardType: TextInputType.url,
+                      textInputAction: TextInputAction.go,
+                      autocorrect: false,
+                      decoration: InputDecoration(
+                        border: OutlineInputBorder(),
+                        labelText: Translations.of(context).developer.url,
+                        hintText: Translations.of(context).developer.urlHint,
+                      ),
+                      validator: (value) {
+                        try {
+                          parseWebPageUrl(value ?? '');
+                          return null;
+                        } on FormatException {
+                          return Translations.of(context).developer.invalidUrl;
+                        }
+                      },
+                      onFieldSubmitted: (_) => loadUrl(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    key: const ValueKey('load-web-url'),
+                    onPressed: widget.busy ? null : loadUrl,
+                    icon: const Icon(Icons.language),
+                    label: Text(Translations.of(context).developer.loadUrl),
+                  ),
+                ],
+                if (widget.errorText != null) ...[
+                  const SizedBox(height: 12),
+                  SelectableText(
+                    widget.errorText!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
+                if (widget.onOpenLogs != null)
+                  TextButton.icon(
+                    onPressed: widget.onOpenLogs,
+                    icon: const Icon(Icons.article_outlined),
+                    label: Text(Translations.of(context).common.openLogs),
+                  ),
               ],
             ),
           ),

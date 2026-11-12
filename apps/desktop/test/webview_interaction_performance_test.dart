@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,61 @@ import 'package:flutter_inappwebview_windows/src/in_app_webview/custom_platform_
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('Live resize keeps only the latest pending native size', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final sizes = <List<Object?>>[];
+    Completer<void>? blocked;
+    for (final name in [
+      'com.pichillilorenzo/flutter_inappwebview_manager',
+      'com.pichillilorenzo/custom_platform_view_42_events',
+      'com.pichillilorenzo/custom_platform_view_42',
+    ]) {
+      messenger.setMockMethodCallHandler(MethodChannel(name), (call) async {
+        if (call.method == 'createInAppWebView') return 42;
+        if (call.method == 'setSize') {
+          sizes.add(List<Object?>.from(call.arguments as List));
+          await blocked?.future;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(MethodChannel(name), null),
+      );
+    }
+    Future<void> resize(double width) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: width,
+              height: 240,
+              child: const CustomPlatformView(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await resize(300);
+    await tester.pumpAndSettle();
+    sizes.clear();
+    blocked = Completer<void>();
+    await resize(301);
+    for (var width = 302; width <= 400; width++) {
+      await resize(width.toDouble());
+    }
+    expect(sizes, hasLength(1), reason: 'No backlog of obsolete WebView sizes');
+    blocked.complete();
+    await tester.pumpAndSettle();
+    expect(sizes, hasLength(2));
+    expect(sizes.last.take(2).toList(), [400.0, 240.0]);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
   testWidgets(
     'Repeated clicks do not resize or reposition the capture surface',
     (tester) async {

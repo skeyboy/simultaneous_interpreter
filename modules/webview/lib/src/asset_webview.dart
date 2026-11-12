@@ -1,11 +1,16 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:collection';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
+import 'package:interpreter_localization/interpreter_localization.dart';
 import 'desktop_web_runtime.dart';
+import 'window_drag_script.dart';
+import 'windows_microphone_access.dart';
 
 import 'web_bridge_session.dart';
 
@@ -15,7 +20,10 @@ class AssetWebView extends StatefulWidget {
     required this.registry,
     required this.errorText,
     this.onSessionChanged,
+    this.onStartWindowDrag,
   });
+  static const windowDragMetadata = #interpreterWebViewWindowDrag;
+  final Future<void> Function()? onStartWindowDrag;
   final BridgeRegistry registry;
   final ValueChanged<WebBridgeSession?>? onSessionChanged;
   final String errorText;
@@ -32,6 +40,228 @@ class _AssetWebViewState extends State<AssetWebView> {
   InAppWebViewController? controller;
   final attached = <String>{};
   WebBridgeSession? session;
+  int documentGeneration = 0;
+  int languageReadSequence = 0;
+  Completer<bool>? permissionDecision;
+  DialogRoute<bool>? permissionDialog;
+  String? permissionOrigin;
+  int? permissionGeneration;
+  Timer? permissionTimer;
+
+  Future<void> syncWebLanguage(
+    InAppWebViewController target,
+    int generation,
+  ) async {
+    final sequence = ++languageReadSequence;
+    final previousLocale = LocaleSettings.currentLocale;
+    bool current() =>
+        mounted &&
+        !failed &&
+        generation == documentGeneration &&
+        sequence == languageReadSequence &&
+        controller?.getViewId() == target.getViewId() &&
+        LocaleSettings.currentLocale == previousLocale;
+    try {
+      final settings = await target
+          .evaluateJavascript(
+            source: "window.localStorage.getItem('recordinginitData');",
+          )
+          .timeout(const Duration(seconds: 2));
+      if (!current()) return;
+      final language = webSettingsLanguage(settings);
+      if (language == null) return;
+      final followDevice = language.toLowerCase() == 'system';
+      final locale = followDevice
+          ? AppLocaleUtils.findDeviceLocale()
+          : resolveAppLanguage(language);
+      if (locale == null) return;
+      // Load deferred resources before the final freshness check. A navigation
+      // or an explicit changeLang during loading must win over this read.
+      await locale.build();
+      if (!current()) return;
+      LocaleSettings.setLocaleSync(locale, listenToDeviceLocale: followDevice);
+    } catch (error) {
+      // Storage may be absent, malformed or inaccessible. Keep the host locale.
+      debugPrint('Could not read Web language settings: $error');
+    }
+  }
+
+  void finishPermission(bool allowed) {
+    final pending = permissionDecision;
+    if (pending == null) return;
+    permissionDecision = null;
+    permissionOrigin = null;
+    permissionGeneration = null;
+    permissionTimer?.cancel();
+    permissionTimer = null;
+    pending.complete(allowed);
+    final route = permissionDialog;
+    permissionDialog = null;
+    if (route != null) {
+      scheduleMicrotask(() {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+  }
+
+  Future<bool> askMicrophone(Uri origin, int generation, String status) {
+    if (permissionDecision != null) {
+      return permissionOrigin == origin.origin &&
+              permissionGeneration == generation
+          ? permissionDecision!.future
+          : Future.value(false);
+    }
+    final pending = Completer<bool>();
+    permissionDecision = pending;
+    permissionOrigin = origin.origin;
+    permissionGeneration = generation;
+    final blocked = status == 'deniedByUser' || status == 'deniedBySystem';
+    final route = DialogRoute<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        final strings = Translations.of(dialogContext).microphonePermission;
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape): () =>
+                finishPermission(false),
+          },
+          child: AlertDialog(
+            scrollable: true,
+            title: Text(blocked ? strings.blockedTitle : strings.title),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(strings.request(origin: origin.origin)),
+                const SizedBox(height: 12),
+                Text(
+                  blocked ? strings.blockedDescription : strings.description,
+                ),
+                if (!blocked && status != 'allowed')
+                  Text(strings.unknownStatus),
+              ],
+            ),
+            actions: [
+              TextButton(
+                autofocus: true,
+                onPressed: () => finishPermission(false),
+                child: Text(blocked ? strings.close : strings.deny),
+              ),
+              TextButton(
+                onPressed: () async {
+                  finishPermission(false);
+                  try {
+                    await WindowsMicrophoneAccess.openSettings();
+                  } on Exception catch (error) {
+                    debugPrint('Open microphone settings failed: $error');
+                  }
+                },
+                child: Text(strings.openSettings),
+              ),
+              if (!blocked)
+                FilledButton(
+                  onPressed: () => finishPermission(true),
+                  child: Text(strings.allow),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+    permissionDialog = route;
+    permissionTimer = Timer(
+      const Duration(seconds: 60),
+      () => finishPermission(false),
+    );
+    Navigator.of(context, rootNavigator: true).push(route).then((_) {
+      if (identical(permissionDecision, pending)) finishPermission(false);
+    });
+    return pending.future;
+  }
+
+  static bool sameWebOrigin(Uri a, Uri b) =>
+      a.scheme == b.scheme && a.host == b.host && a.port == b.port;
+
+  Future<PermissionResponse> requestPermission(
+    InAppWebViewController target,
+    PermissionRequest request,
+  ) async {
+    var allowed = false;
+    final generation = documentGeneration;
+    try {
+      final origin = Uri.tryParse(request.origin.toString());
+      final configured = DesktopWebRuntime.contentUri;
+      final microphoneOnly =
+          request.resources.length == 1 &&
+          request.resources.every(
+            (r) => r.toValue() == PermissionResourceType.MICROPHONE.toValue(),
+          );
+      final secure =
+          origin != null &&
+          (origin.scheme == 'https' ||
+              (origin.scheme == 'http' &&
+                  const [
+                    'localhost',
+                    '127.0.0.1',
+                    '::1',
+                  ].contains(origin.host)));
+      if (Platform.isWindows &&
+          mounted &&
+          microphoneOnly &&
+          secure &&
+          configured != null &&
+          sameWebOrigin(origin, configured)) {
+        final current = await target.getUrl();
+        allowed =
+            mounted &&
+            !failed &&
+            controller?.getViewId() == target.getViewId() &&
+            generation == documentGeneration &&
+            current != null &&
+            sameWebOrigin(origin, Uri.parse(current.toString()));
+        if (allowed) {
+          // getUserMedia may run before onLoadStop, or after an SPA setting
+          // change. Read the Web preference before building permission copy.
+          await syncWebLanguage(target, generation);
+          if (!mounted || generation != documentGeneration || failed) {
+            return PermissionResponse(
+              resources: request.resources,
+              action: PermissionResponseAction.DENY,
+            );
+          }
+          final status = await WindowsMicrophoneAccess.status();
+          allowed = mounted && generation == documentGeneration && !failed;
+          if (allowed)
+            allowed = await askMicrophone(origin, generation, status);
+          if (allowed &&
+              mounted &&
+              generation == documentGeneration &&
+              !failed) {
+            final latest = await target.getUrl();
+            allowed =
+                mounted &&
+                generation == documentGeneration &&
+                !failed &&
+                controller?.getViewId() == target.getViewId() &&
+                latest != null &&
+                sameWebOrigin(origin, Uri.parse(latest.toString()));
+          } else {
+            allowed = false;
+          }
+        }
+      }
+    } catch (error) {
+      debugPrint('WebView microphone permission failed: $error');
+    }
+    return PermissionResponse(
+      resources: request.resources,
+      action: allowed
+          ? PermissionResponseAction.GRANT
+          : PermissionResponseAction.DENY,
+    );
+  }
+
   static void validateName(String name) {
     const reserved = {
       'onLoadResource',
@@ -95,7 +325,7 @@ class _AssetWebViewState extends State<AssetWebView> {
     target.addJavaScriptHandler(
       handlerName: name,
       callback: (args) {
-        return registry.dispatch(name, args.length == 1 ? args.first : null);
+        return registry.dispatchJavaScriptHandler(name, args);
       },
     );
     attached.add(name);
@@ -111,6 +341,70 @@ class _AssetWebViewState extends State<AssetWebView> {
       source:
           "window.dispatchEvent(new CustomEvent('receiveFlutter', { detail: $jsonStr }));",
     );
+  }
+
+  Future<dynamic> callJsFunction(String name, List<Object?> arguments) async {
+    final result = await controller!.callAsyncJavaScript(
+      functionBody: '''
+        let receiver = window;
+        for (const part of path.slice(0, -1)) receiver = receiver?.[part];
+        const target = receiver?.[path[path.length - 1]];
+        if (typeof target !== 'function') {
+          throw new Error('JavaScript function unavailable: ' + path.join('.'));
+        }
+        return await target.apply(receiver, args);
+      ''',
+      arguments: {'path': name.split('.'), 'args': arguments},
+    );
+    if (result == null)
+      throw StateError('JavaScript function returned no reply');
+    if (result.error != null) throw StateError('${result.error}');
+    return result.value;
+  }
+
+  WebBridgeSession createSession() =>
+      WebBridgeSession(sendToJs, callFunction: callJsFunction);
+
+  Future<void> refreshCurrentPage() async {
+    final target = controller;
+    if (target == null) return;
+    try {
+      // Read from this browser instance, never from the startup configuration.
+      // This includes routes changed via pushState/replaceState or a hash.
+      final currentUrl = await target.getUrl();
+      if (!mounted || !identical(controller, target) || currentUrl == null) {
+        return;
+      }
+      if (currentUrl.toString().isEmpty ||
+          currentUrl.toString() == 'about:blank') {
+        return;
+      }
+      // Keep the live session until navigation actually begins: the browser
+      // can reject/cancel this request without replacing the current document.
+      await target.loadUrl(urlRequest: URLRequest(url: currentUrl));
+    } catch (error) {
+      // A failed refresh command does not mean the current document failed.
+      debugPrint('WebView refresh failed: $error');
+    }
+  }
+
+  KeyEventResult onKeyEvent(FocusNode node, KeyEvent event) {
+    // Native WebView focus uses WebView2's browser accelerators. This path
+    // covers Flutter focus, including the load-error overlay.
+    final keyboard = HardwareKeyboard.instance;
+    final refresh =
+        !keyboard.isAltPressed &&
+        !keyboard.isMetaPressed &&
+        !keyboard.isShiftPressed &&
+        ((event.logicalKey == LogicalKeyboardKey.f5 &&
+                !keyboard.isControlPressed) ||
+            (event.logicalKey == LogicalKeyboardKey.keyR &&
+                keyboard.isControlPressed));
+    if (!refresh || controller == null || event is KeyUpEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) unawaited(refreshCurrentPage());
+    return KeyEventResult.handled;
   }
 
   @override
@@ -130,7 +424,7 @@ class _AssetWebViewState extends State<AssetWebView> {
         attach(name);
       }
       if (wasReady) {
-        session = WebBridgeSession(sendToJs);
+        session = createSession();
         notify();
       }
     }
@@ -138,9 +432,12 @@ class _AssetWebViewState extends State<AssetWebView> {
 
   @override
   void dispose() {
+    documentGeneration++;
+    finishPermission(false);
     subscription?.cancel();
     registry.removeNameValidator(validateName);
     reset(publish: false);
+    controller?.removeJavaScriptHandler(handlerName: windowDragHandlerName);
     for (final name in attached) {
       controller?.removeJavaScriptHandler(handlerName: name);
     }
@@ -148,79 +445,136 @@ class _AssetWebViewState extends State<AssetWebView> {
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      InAppWebView(
-        webViewEnvironment: DesktopWebRuntime.environment,
-        initialFile: DesktopWebRuntime.contentUri == null
-            ? 'assets/web/index.html'
-            : null,
-        initialUrlRequest: Platform.isWindows || DesktopWebRuntime.contentUri == null
-            ? null
-            : URLRequest(url: WebUri(DesktopWebRuntime.contentUri.toString())),
-        initialSettings: InAppWebViewSettings(
-          javaScriptEnabled: true,
-          useShouldOverrideUrlLoading: true,
-        ),
-        shouldOverrideUrlLoading: (controller, action) async {
-          final url = action.request.url;
-          final origin = DesktopWebRuntime.contentUri;
-          final allowed =
-              url != null &&
-              (origin == null
-                  ? url.scheme == 'file'
-                  : url.scheme == origin.scheme &&
-                        url.host == origin.host &&
-                        url.port == origin.port);
-          return allowed
-              ? NavigationActionPolicy.ALLOW
-              : NavigationActionPolicy.CANCEL;
-        },
-        onWebViewCreated: (value) async {
-          controller = value;
-          for (final name in registry.names) {
-            attach(name);
-          }
-          if (Platform.isWindows && DesktopWebRuntime.contentUri != null) {
-            try {
-              await value.loadUrl(urlRequest: URLRequest(
-                url: WebUri(DesktopWebRuntime.contentUri.toString()),
-              ));
-            } catch (error) {
-              debugPrint('WebView startup navigation failed: $error');
-              if (mounted) setState(() => failed = true);
-            }
-          }
-        },
-        onLoadStart: (controller, url) {
-          reset();
-          if (mounted && failed) setState(() => failed = false);
-        },
-        onLoadStop: (controller, url) {
-          if (failed || ready) return;
-          session = WebBridgeSession(sendToJs);
-          notify();
-        },
-        onReceivedError: (controller, request, error) {
-          if (request.isForMainFrame == true && mounted) {
-            reset();
-            setState(() => failed = true);
-          }
-        },
-        onReceivedHttpError: (controller, request, response) {
-          if (request.isForMainFrame == true && mounted) {
-            reset();
-            setState(() => failed = true);
-          }
-        },
-      ),
-      if (failed)
-        Positioned.fill(
-          child: ColoredBox(
-            color: Colors.white,
-            child: Center(child: Text(widget.errorText)),
+  Widget build(BuildContext context) => Focus(
+    autofocus: true,
+    onKeyEvent: onKeyEvent,
+    child: Stack(
+      children: [
+        MetaData(
+          metaData: AssetWebView.windowDragMetadata,
+          behavior: HitTestBehavior.opaque,
+          child: InAppWebView(
+            initialUserScripts: UnmodifiableListView([
+              if (Platform.isWindows)
+                UserScript(
+                  groupName: 'windows-flutter-env',
+                  source: '''
+                    window.__IS_WINDOWS_FLUTTER__ = true;
+                    window.IS_WINDOWS_FLUTTER = true;
+                  ''',
+                  injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                  forMainFrameOnly: true,
+                ),
+              if (widget.onStartWindowDrag != null)
+                UserScript(
+                  source: windowDragScript,
+                  injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                  forMainFrameOnly: true,
+                ),
+            ]),
+            webViewEnvironment: DesktopWebRuntime.environment,
+            initialFile: DesktopWebRuntime.contentUri == null
+                ? 'assets/web/index.html'
+                : null,
+            // Windows starts native initial requests before Dart has registered
+            // its controller callbacks. Navigate after onWebViewCreated instead.
+            initialUrlRequest: Platform.isWindows || DesktopWebRuntime.contentUri == null
+                ? null
+                : URLRequest(
+                    url: WebUri(DesktopWebRuntime.contentUri.toString()),
+                  ),
+            initialSettings: InAppWebViewSettings(
+              javaScriptEnabled: true,
+              useShouldOverrideUrlLoading: true,
+            ),
+            onPermissionRequest: requestPermission,
+            onPermissionRequestCanceled: (_, request) =>
+                finishPermission(false),
+            shouldOverrideUrlLoading: (controller, action) async {
+              final url = action.request.url;
+              final origin = DesktopWebRuntime.contentUri;
+              final allowed =
+                  url != null &&
+                  (origin == null
+                      ? url.scheme == 'file'
+                      : url.scheme == origin.scheme &&
+                            url.host == origin.host &&
+                            url.port == origin.port);
+              return allowed
+                  ? NavigationActionPolicy.ALLOW
+                  : NavigationActionPolicy.CANCEL;
+            },
+            onWebViewCreated: (value) async {
+              controller = value;
+              if (widget.onStartWindowDrag != null) {
+                value.addJavaScriptHandler(
+                  handlerName: windowDragHandlerName,
+                  callback: (arguments) async {
+                    if (!mounted || arguments.isNotEmpty) return null;
+                    await widget.onStartWindowDrag?.call();
+                    return null;
+                  },
+                );
+              }
+              for (final name in registry.names) {
+                attach(name);
+              }
+              if (Platform.isWindows && DesktopWebRuntime.contentUri != null) {
+                try {
+                  await value.loadUrl(urlRequest: URLRequest(
+                    url: WebUri(DesktopWebRuntime.contentUri.toString()),
+                  ));
+                } catch (error) {
+                  debugPrint('WebView startup navigation failed: $error');
+                  if (mounted) setState(() => failed = true);
+                }
+              }
+            },
+            onLoadStart: (controller, url) {
+              documentGeneration++;
+              finishPermission(false);
+              reset();
+              if (mounted && failed) setState(() => failed = false);
+            },
+            onLoadStop: (controller, url) async {
+              if (failed || ready) return;
+              final generation = documentGeneration;
+              await syncWebLanguage(controller, generation);
+              if (!mounted ||
+                  failed ||
+                  ready ||
+                  generation != documentGeneration) {
+                return;
+              }
+              session = createSession();
+              notify();
+            },
+            onReceivedError: (controller, request, error) {
+              if (request.isForMainFrame == true && mounted) {
+                debugPrint('WebView main document failed: ${error.type} ${error.description}');
+                finishPermission(false);
+                reset();
+                setState(() => failed = true);
+              }
+            },
+            onReceivedHttpError: (controller, request, response) {
+              if (request.isForMainFrame == true && mounted) {
+                debugPrint('WebView main document HTTP failure: ${response.statusCode}');
+                finishPermission(false);
+                reset();
+                setState(() => failed = true);
+              }
+            },
           ),
         ),
-    ],
+        if (failed)
+          Positioned.fill(
+            child: ColoredBox(
+              color: Colors.white,
+              child: Center(child: Text(widget.errorText)),
+            ),
+          ),
+      ],
+    ),
   );
 }

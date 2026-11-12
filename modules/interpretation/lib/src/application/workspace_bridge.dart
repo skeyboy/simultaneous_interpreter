@@ -1,7 +1,10 @@
-import 'package:flutter/foundation.dart';
+import 'package:interpreter_localization/interpreter_localization.dart';
 import 'package:interpreter_logging/logging.dart';
 import 'package:interpreter_core/interpreter_core.dart';
 import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
+import 'language_bridge.dart';
+
+part 'workspace_bridge.g.dart';
 
 BridgeDispatcher _dispatcher(String name, AppLogger logs) => BridgeDispatcher(
   onCompleted: (method, ok, elapsed) {
@@ -14,53 +17,121 @@ BridgeDispatcher _dispatcher(String name, AppLogger logs) => BridgeDispatcher(
     }
   },
 );
-void registerSystemHandlers(BridgeDispatcher bridge, AppInfo info) {
-  bridge.register(
-    'app.info',
-    (_) => {'name': info.name, 'platform': info.platform},
-  );
-  bridge.register('system.ping', (params) => params);
+
+@BridgeApi(handlers: [BridgeRegistry.defaultHandlerName])
+class SystemBridgeApi {
+  SystemBridgeApi(this.info);
+  final AppInfo info;
+
+  @BridgeMethod('app.info')
+  Map<String, Object?> appInfo() => {
+    'name': info.name,
+    'platform': info.platform,
+  };
+
+  @BridgeMethod('system.ping')
+  Object? ping(Object? data) => data;
+
+  @BridgeMethod('changeLang')
+  Future<Map<String, Object?>> changeLang(Object? data) =>
+      changeAppLanguage(data);
 }
 
-void registerWindowHandlers(BridgeDispatcher bridge, DesktopWindows windows) {
-  bridge.register('window.openLogs', (_) => windows.openLogs());
-  bridge.register(
-    'window.open',
-    (params) => windows.open(WindowCreateOptions.fromJson(params)),
+@BridgeApi(handlers: [BridgeRegistry.defaultHandlerName, 'windowBridge'])
+class WindowBridgeApi {
+  WindowBridgeApi(this.windows);
+  final DesktopWindows windows;
+
+  @BridgeMethod('window.openLogs')
+  Future<Map<String, Object?>> openLogs() => windows.openLogs();
+
+  @BridgeMethod('window.open')
+  Future<Map<String, Object?>> open(Object? data) => windows.open(
+    WindowCreateOptions.fromJson(
+      data == null
+          ? {'title': t.native.secondaryTitle}
+          : data is Map && !data.containsKey('title')
+          ? {...data, 'title': t.native.secondaryTitle}
+          : data,
+    ),
   );
-  bridge.register('window.getContext', (_) => windows.getContext());
-  bridge.register('window.getState', (_) => windows.getState());
-  bridge.register('window.setAlwaysOnTop', (params) {
-    if (params is! Map || params['enabled'] is! bool) {
+
+  @BridgeMethod('window.getContext')
+  Future<Map<String, Object?>> getContext() => windows.getContext();
+
+  @BridgeMethod('window.getState')
+  Future<Map<String, Object?>> getState() => windows.getState();
+
+  @BridgeMethod('window.setAlwaysOnTop')
+  Future<Map<String, Object?>> setAlwaysOnTop(Object? data) {
+    if (data is! Map || data['enabled'] is! bool) {
       throw const FormatException('enabled must be bool');
     }
-    return windows.setAlwaysOnTop(params['enabled'] as bool);
-  });
+    return windows.setAlwaysOnTop(data['enabled'] as bool);
+  }
 }
 
-void registerLogHandlers(BridgeDispatcher bridge, AppLogger logs) {
-  bridge.register('log.write', (params) {
-    if (params == null) {
+@BridgeApi(handlers: [BridgeRegistry.defaultHandlerName, 'logBridge'])
+class LogBridgeApi {
+  LogBridgeApi(this.logs);
+  final AppLogger logs;
+
+  @BridgeMethod('log.write')
+  void write(Object? data) {
+    if (data == null) {
       logs.info('', source: 'js');
-      return null;
+      return;
     }
-    if (params is! Map ||
-        (params['message'] != null && params['message'] is! String)) {
+    if (data is! Map ||
+        (data['message'] != null && data['message'] is! String)) {
       throw const FormatException('Invalid log message');
     }
-    final level = params['level'] ?? 'info';
+    final level = data['level'] ?? 'info';
     if (level is! String || !AppLogger.levels.contains(level)) {
       throw const FormatException('Invalid log level');
     }
     logs.write(
       level,
-      params['message'] as String? ?? '',
+      data['message'] as String? ?? '',
       source: 'js',
-      data: params['data'],
+      data: data['data'],
     );
-    return null;
-  });
+  }
 }
+
+@BridgeApi(handlers: ['echoBridge'])
+class EchoBridgeApi {
+  @BridgeMethod('invoke')
+  Object? invoke(Object? data) => data;
+}
+
+@BridgeApi(handlers: ['runtimeBridge'])
+class RuntimeBridgeApi {
+  @BridgeMethod('invoke')
+  Map<String, Object?> invoke(Object? data) => {
+    'handlerName': 'runtimeBridge',
+    'data': data,
+  };
+}
+
+@BridgeModule(apis: [RuntimeBridgeApi])
+class RuntimeBridgeModule {}
+
+@BridgeModule(
+  apis: [SystemBridgeApi, WindowBridgeApi, LogBridgeApi, EchoBridgeApi],
+)
+class WorkspaceBridgeModule {}
+
+WorkspaceBridgeModuleBindings _bindings(
+  AppInfo info,
+  DesktopWindows windows,
+  AppLogger logs,
+) => WorkspaceBridgeModuleBindings(
+  systemBridgeApi: SystemBridgeApi(info),
+  windowBridgeApi: WindowBridgeApi(windows),
+  logBridgeApi: LogBridgeApi(logs),
+  echoBridgeApi: EchoBridgeApi(),
+);
 
 BridgeDispatcher createWorkspaceBridge({
   required AppInfo appInfo,
@@ -68,11 +139,10 @@ BridgeDispatcher createWorkspaceBridge({
   AppLogger? logger,
 }) {
   final logs = logger ?? AppLogger.instance;
-  final bridge = _dispatcher(BridgeRegistry.defaultHandlerName, logs);
-  registerSystemHandlers(bridge, appInfo);
-  registerWindowHandlers(bridge, windows);
-  registerLogHandlers(bridge, logs);
-  return bridge;
+  return _bindings(appInfo, windows, logs).createDispatcher(
+    BridgeRegistry.defaultHandlerName,
+    dispatcherFactory: (name) => _dispatcher(name, logs),
+  );
 }
 
 BridgeRegistry createWorkspaceRegistry({
@@ -82,33 +152,9 @@ BridgeRegistry createWorkspaceRegistry({
 }) {
   final logs = logger ?? AppLogger.instance;
   final registry = BridgeRegistry();
-  registry.register(
-    BridgeRegistry.defaultHandlerName,
-    createWorkspaceBridge(appInfo: appInfo, windows: windows, logger: logs),
+  _bindings(appInfo, windows, logs).registerInto(
+    registry,
+    dispatcherFactory: (name) => _dispatcher(name, logs),
   );
-  final window = _dispatcher('windowBridge', logs);
-  registerWindowHandlers(window, windows);
-  registry.register('windowBridge', window);
-  final log = _dispatcher('logBridge', logs);
-  registerLogHandlers(log, logs);
-  registry.register('logBridge', log);
-  registry.registerCallback('echoBridge', (params) => params);
-  if (const bool.fromEnvironment('WINDOW_SMOKE_TEST')) {
-    registry.registerCallback('smokeBridge', (data) {
-      if (data is Map && data['kind'] == 'handlers') {
-        debugPrint('HANDLER_SMOKE_TEST: ${data['report']}');
-      } else {
-        debugPrint('WINDOW_SMOKE_TEST: ${data is Map ? data['report'] : data}');
-      }
-      return null;
-    });
-  }
-  if (const bool.fromEnvironment('WINDOW_LIFECYCLE_SMOKE_TEST')) {
-    registry.registerCallback('runtimeBridge', (data) async {
-      logs.info('lifecycle-request-pending', source: 'smoke', data: data);
-      await Future<void>.delayed(const Duration(seconds: 30));
-      return data;
-    });
-  }
   return registry;
 }

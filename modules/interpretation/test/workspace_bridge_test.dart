@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:interpreter_core/interpreter_core.dart';
+import 'package:interpreter_logging/logging.dart';
+import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
 import 'package:interpreter_interpretation/src/application/workspace_bridge.dart';
 
 class FakeWindows implements DesktopWindows {
@@ -8,6 +10,12 @@ class FakeWindows implements DesktopWindows {
   bool pinned = false;
   int opens = 0;
   WindowCreateOptions? lastOptions;
+  @override
+  Future<Map<String, Object?>> setSize(WindowSizeOptions options) async => {
+    'mode': options.mode,
+  };
+  @override
+  Future<void> startDragging() async {}
   @override
   Future<Map<String, Object?>> open([
     WindowCreateOptions options = const WindowCreateOptions(),
@@ -37,6 +45,140 @@ class FakeAppInfo implements AppInfo {
 }
 
 void main() {
+  test(
+    'generated bindings merge APIs and preserve observers and errors',
+    () async {
+      final completed = <String>[];
+      final bindings = WorkspaceBridgeModuleBindings(
+        systemBridgeApi: SystemBridgeApi(FakeAppInfo()),
+        windowBridgeApi: WindowBridgeApi(FakeWindows()),
+        logBridgeApi: LogBridgeApi(AppLogger()),
+        echoBridgeApi: EchoBridgeApi(),
+      );
+      final registry = BridgeRegistry();
+      addTearDown(registry.dispose);
+      final created = <String>[];
+      bindings.registerInto(
+        registry,
+        dispatcherFactory: (name) {
+          created.add(name);
+          return BridgeDispatcher(
+            onCompleted: (key, ok, _) {
+              completed.add('$name:$key:$ok');
+            },
+          );
+        },
+      );
+      expect(created, [
+        'interpreterBridge',
+        'windowBridge',
+        'logBridge',
+        'echoBridge',
+      ]);
+      expect(registry.names, created);
+      for (final handler in ['interpreterBridge', 'windowBridge']) {
+        expect(
+          (await registry.dispatch(handler, {
+            'key': 'window.getState',
+          }))['result'],
+          {'alwaysOnTop': false},
+        );
+      }
+      for (final handler in ['interpreterBridge', 'logBridge']) {
+        expect(
+          await registry.dispatch(handler, {'key': 'log.write', 'data': null}),
+          {'ok': true, 'result': null},
+        );
+        for (final data in [
+          [],
+          {'message': 1},
+          {'level': 'unknown'},
+          {'level': 1},
+        ]) {
+          final response = await registry.dispatch(handler, {
+            'key': 'log.write',
+            'data': data,
+          });
+          expect((response['error'] as Map)['code'], 'INVALID_REQUEST');
+        }
+      }
+      expect(completed, contains('interpreterBridge:log.write:true'));
+      expect(completed, contains('logBridge:log.write:false'));
+      expect(() => bindings.createDispatcher('unknown'), throwsArgumentError);
+    },
+  );
+
+  test(
+    'registries retain independent dependencies and dynamic lifecycle',
+    () async {
+      final firstWindows = FakeWindows();
+      final secondWindows = FakeWindows();
+      final first = createWorkspaceRegistry(
+        appInfo: FakeAppInfo(),
+        windows: firstWindows,
+      );
+      final second = createWorkspaceRegistry(
+        appInfo: FakeAppInfo(),
+        windows: secondWindows,
+      );
+      addTearDown(first.dispose);
+      addTearDown(second.dispose);
+      final changes = <String>[];
+      final subscription = first.changes.listen(
+        (event) => changes.add('${event.name}:${event.added}'),
+      );
+      addTearDown(subscription.cancel);
+      await first.dispatch('windowBridge', {
+        'key': 'window.setAlwaysOnTop',
+        'data': {'enabled': true},
+      });
+      expect(firstWindows.pinned, true);
+      expect(secondWindows.pinned, false);
+      expect(
+        (await first.dispatch('interpreterBridge', {
+          'key': 'window.getState',
+        }))['result'],
+        {'alwaysOnTop': true},
+      );
+      first.registerCallback('runtimeBridge', (data) => data);
+      expect(
+        (await first.dispatch('runtimeBridge', {
+          'key': 'invoke',
+          'data': 'live',
+        }))['result'],
+        'live',
+      );
+      first.unregister('runtimeBridge');
+      first.unregister('windowBridge');
+      expect(changes, [
+        'runtimeBridge:true',
+        'runtimeBridge:false',
+        'windowBridge:false',
+      ]);
+      first.dispose();
+      expect(
+        (await second.dispatch('windowBridge', {
+          'key': 'window.getState',
+        }))['ok'],
+        true,
+      );
+    },
+  );
+
+  test('module conflicts fail before registering any additional handlers', () {
+    final bindings = WorkspaceBridgeModuleBindings(
+      systemBridgeApi: SystemBridgeApi(FakeAppInfo()),
+      windowBridgeApi: WindowBridgeApi(FakeWindows()),
+      logBridgeApi: LogBridgeApi(AppLogger()),
+      echoBridgeApi: EchoBridgeApi(),
+    );
+    final registry = BridgeRegistry()
+      ..registerCallback('logBridge', (_) => null);
+    addTearDown(registry.dispose);
+    expect(() => bindings.registerInto(registry), throwsStateError);
+    expect(registry.names, ['logBridge']);
+  });
+
   test('workspace namespaces expose only their own method groups', () async {
     final registry = createWorkspaceRegistry(
       appInfo: FakeAppInfo(),

@@ -1,30 +1,178 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:interpreter_core/interpreter_core.dart';
 import 'package:interpreter_localization/interpreter_localization.dart';
 import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
 import 'package:interpreter_webview/interpreter_webview.dart';
 import '../application/providers.dart';
 import '../application/workspace_bridge.dart';
+import '../application/interpreter_window_bridge.dart';
+import '../application/language_bridge.dart';
+import 'window_presentation_smoke_test.dart';
 
 class InterpretationPage extends ConsumerStatefulWidget {
-  const InterpretationPage({super.key});
+  const InterpretationPage({
+    super.key,
+    this.registryFactory,
+    this.runtimeBindings,
+  });
+  final BridgeRegistry Function(AppInfo, DesktopWindows)? registryFactory;
+  final BridgeModuleBindings? runtimeBindings;
   @override
   ConsumerState<InterpretationPage> createState() => _InterpretationPageState();
 }
 
 class _InterpretationPageState extends ConsumerState<InterpretationPage> {
   late final BridgeRegistry registry;
+  late final BridgeModuleBindings runtimeBindings;
   WebBridgeSession? session;
   bool runtimeRegistered = false;
-  String nativeResult = '尚未调用 JS';
+  bool floating = false;
+  String? nativeError;
+  bool logsError = false;
+  bool messageSent = false;
+  final _workspaceBounds = GlobalKey();
+  final _webViewBounds = GlobalKey();
+  Size _normalInsets = Size.zero;
+  Future<void> _resizeQueue = Future.value();
+
+  Size? _sizeOf(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject();
+    return box is RenderBox && box.hasSize ? box.size : null;
+  }
+
+  void _captureNormalInsets() {
+    final outer = _sizeOf(_workspaceBounds), web = _sizeOf(_webViewBounds);
+    if (!floating && outer != null && web != null) {
+      _normalInsets = Size(
+        (outer.width - web.width).clamp(0, outer.width).toDouble(),
+        (outer.height - web.height).clamp(0, outer.height).toDouble(),
+      );
+    }
+  }
+
+  Future<Map<String, Object?>> _resizeWebViewport(WindowSizeOptions options) {
+    final result = _resizeQueue.then((_) => _applyViewportSize(options));
+    _resizeQueue = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
+    return result;
+  }
+
+  Future<void> _settleWindowLayout() async {
+    // Native metrics arrive asynchronously. Complete after a real layout frame,
+    // rather than returning to JS while the old normal/floating chrome is shown.
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    if (!mounted) throw StateError('Window page disposed');
+    WidgetsBinding.instance.scheduleFrame();
+    await WidgetsBinding.instance.endOfFrame;
+  }
+
+  Future<Map<String, Object?>> _applyViewportSize(
+    WindowSizeOptions options,
+  ) async {
+    if (!mounted) throw StateError('Window page disposed');
+    _captureNormalInsets();
+    final targetFloating = options.mode == null
+        ? floating
+        : options.mode == 'floating';
+    final insets = targetFloating ? Size.zero : _normalInsets;
+    final windows = ref.read(desktopWindowsProvider);
+    var state = await windows.setSize(
+      WindowSizeOptions(
+        width: options.width == null
+            ? null
+            : options.width! + insets.width.round(),
+        height: options.height == null
+            ? null
+            : options.height! + insets.height.round(),
+        mode: options.mode,
+        resizable: options.resizable,
+        x: options.x,
+        y: options.y,
+      ),
+    );
+    if (!mounted) throw StateError('Window page disposed');
+    setState(() => floating = state['mode'] == 'floating');
+    await _settleWindowLayout();
+    // Re-measure after the target width and chrome have been laid out: text
+    // scaling, wrapping and language changes can alter the normal insets.
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final web = _sizeOf(_webViewBounds);
+      if (web == null) break;
+      final dx = options.width == null
+          ? 0
+          : (options.width! - web.width).round();
+      final dy = options.height == null
+          ? 0
+          : (options.height! - web.height).round();
+      if (dx == 0 && dy == 0) break;
+      state = await windows.setSize(
+        WindowSizeOptions(
+          width: dx == 0 ? null : (state['clientWidth'] as num).round() + dx,
+          height: dy == 0 ? null : (state['clientHeight'] as num).round() + dy,
+        ),
+      );
+      await _settleWindowLayout();
+    }
+    _captureNormalInsets();
+    final web = _sizeOf(_webViewBounds);
+    if (web != null &&
+        ((options.width != null && (web.width - options.width!).abs() > 1) ||
+            (options.height != null &&
+                (web.height - options.height!).abs() > 1))) {
+      throw StateError('Requested WebView viewport size was not reached');
+    }
+    return {
+      ...state,
+      if (web != null) 'viewportWidth': web.width.round(),
+      if (web != null) 'viewportHeight': web.height.round(),
+    };
+  }
+
   @override
   void initState() {
     super.initState();
-    registry = createWorkspaceRegistry(
-      appInfo: ref.read(appInfoProvider),
-      windows: ref.read(desktopWindowsProvider),
+    final appInfo = ref.read(appInfoProvider);
+    final windows = ref.read(desktopWindowsProvider);
+    registry =
+        widget.registryFactory?.call(appInfo, windows) ??
+        createWorkspaceRegistry(appInfo: appInfo, windows: windows);
+    registerInterpreterWindowHandlers(
+      registry,
+      windows,
+      resizeWindow: _resizeWebViewport,
     );
+    runtimeBindings =
+        widget.runtimeBindings ??
+        RuntimeBridgeModuleBindings(runtimeBridgeApi: RuntimeBridgeApi());
+    runtimeRegistered = runtimeBindings.handlerNames.every(
+      (name) => registry[name] != null,
+    );
+    registerLanguageHandler(registry);
+  }
+
+  void _sendLocale() {
+    session
+        ?.sendToJs(
+          key: 'locale.changed',
+          data: {
+            'lang': LocaleSettings.currentLocale.flutterLocale.toLanguageTag(),
+          },
+        )
+        .catchError((Object error) {
+          debugPrint('Could not notify web page of locale: $error');
+          return null;
+        });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    Translations.of(context);
+    _sendLocale();
   }
 
   @override
@@ -38,102 +186,151 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
     final strings = Translations.of(context);
     final count = ref.watch(eventCountProvider);
     return Scaffold(
-      appBar: kReleaseMode ? null : AppBar(
-        title: Text(strings.workspaceTitle),
-        actions: [
-          IconButton(
-            tooltip: runtimeRegistered
-                ? '移除 runtimeBridge'
-                : '注册 runtimeBridge',
-            icon: Icon(
-              runtimeRegistered ? Icons.extension_off : Icons.extension,
-            ),
-            onPressed: () {
-              if (runtimeRegistered)
-                registry.unregister('runtimeBridge');
-              else
-                registry.registerCallback(
-                  'runtimeBridge',
-                  (params) => {'handlerName': 'runtimeBridge', 'data': params},
-                );
-              setState(() => runtimeRegistered = !runtimeRegistered);
-            },
-          ),
-          IconButton(
-            tooltip: '查看日志',
-            icon: const Icon(Icons.article_outlined),
-            onPressed: () async {
-              try {
-                await ref.read(desktopWindowsProvider).openLogs();
-              } catch (error) {
-                if (mounted) setState(() => nativeResult = '打开日志失败: $error');
-              }
-            },
-          ),
-          TextButton(
-            onPressed: session == null
-                ? null
-                : () async {
-                    try {
-                      await session!.sendToJs(
-                        key: 'native.message',
-                        data: {
-                          'text': '你好 JS',
-                          'items': [1, true, null],
+      key: _workspaceBounds,
+      appBar: floating || kReleaseMode
+          ? null
+          : AppBar(
+              title: Text(strings.workspaceTitle),
+              actions: MediaQuery.sizeOf(context).width < 640
+                  ? []
+                  : [
+                      IconButton(
+                        tooltip: runtimeRegistered
+                            ? strings.workspace.removeRuntime
+                            : strings.workspace.registerRuntime,
+                        icon: Icon(
+                          runtimeRegistered
+                              ? Icons.extension_off
+                              : Icons.extension,
+                        ),
+                        onPressed: () {
+                          if (runtimeRegistered) {
+                            for (final name in runtimeBindings.handlerNames) {
+                              registry.unregister(name);
+                            }
+                          } else {
+                            runtimeBindings.registerInto(registry);
+                          }
+                          setState(
+                            () => runtimeRegistered = !runtimeRegistered,
+                          );
                         },
-                      );
-                      if (mounted) setState(() => nativeResult = '已向网页发送消息');
-                    } catch (error) {
-                      if (mounted) setState(() => nativeResult = '$error');
-                    }
-                  },
-            child: const Text('Flutter → JS 消息'),
-          ),
-          TextButton(
-            onPressed: () => LocaleSettings.setLocale(
-              LocaleSettings.currentLocale == AppLocale.en
-                  ? AppLocale.zhCn
-                  : AppLocale.en,
+                      ),
+                      IconButton(
+                        tooltip: strings.common.openLogs,
+                        icon: const Icon(Icons.article_outlined),
+                        onPressed: () async {
+                          try {
+                            await ref.read(desktopWindowsProvider).openLogs();
+                          } catch (error) {
+                            if (mounted)
+                              setState(() {
+                                nativeError = '$error';
+                                logsError = true;
+                              });
+                          }
+                        },
+                      ),
+                      TextButton(
+                        onPressed: session == null
+                            ? null
+                            : () async {
+                                try {
+                                  await session!.sendToJs(
+                                    key: 'native.message',
+                                    data: {
+                                      'text': '你好 JS',
+                                      'items': [1, true, null],
+                                    },
+                                  );
+                                  if (mounted)
+                                    setState(() {
+                                      nativeError = null;
+                                      messageSent = true;
+                                    });
+                                } catch (error) {
+                                  if (mounted)
+                                    setState(() {
+                                      nativeError = '$error';
+                                      logsError = false;
+                                    });
+                                }
+                              },
+                        child: Text(strings.workspace.sendMessage),
+                      ),
+                      TextButton(
+                        onPressed: () => LocaleSettings.setLocale(
+                          LocaleSettings.currentLocale == AppLocale.en
+                              ? AppLocale.zhCn
+                              : AppLocale.en,
+                        ),
+                        child: Text(strings.common.languageToggle),
+                      ),
+                      TextButton(
+                        onPressed: session == null
+                            ? null
+                            : () async {
+                                ref
+                                    .read(eventCountProvider.notifier)
+                                    .increment();
+                                try {
+                                  await session!.sendToJs(
+                                    key: 'native.counter',
+                                    data: {
+                                      'count': ref.read(eventCountProvider),
+                                    },
+                                  );
+                                } catch (error) {
+                                  if (mounted)
+                                    setState(() {
+                                      nativeError = '$error';
+                                      logsError = false;
+                                    });
+                                }
+                              },
+                        child: Text('${strings.sendEvent} ($count)'),
+                      ),
+                    ],
             ),
-            child: const Text('中文 / English'),
-          ),
-          TextButton(
-            onPressed: session == null
-                ? null
-                : () async {
-                    ref.read(eventCountProvider.notifier).increment();
-                    try {
-                      await session!.sendToJs(
-                        key: 'native.counter',
-                        data: {'count': ref.read(eventCountProvider)},
-                      );
-                    } catch (error) {
-                      if (mounted) setState(() => nativeResult = '$error');
-                    }
-                  },
-            child: Text('${strings.sendEvent} ($count)'),
-          ),
-        ],
-      ),
-      bottomNavigationBar: kReleaseMode ? null : Padding(
-        padding: const EdgeInsets.all(8),
-        child: Text(nativeResult),
-      ),
-      body: AssetWebView(
-        onSessionChanged: (value) {
-          final previous = session;
-          if (mounted) setState(() => session = value);
-          if (value != null &&
-              !identical(previous, value) &&
-              const bool.fromEnvironment('WINDOW_SMOKE_TEST')) {
-            value.sendToJs(key: 'smoke.run').catchError((Object error) {
-              debugPrint('WINDOW_SMOKE_TEST_FAILED: $error');
-              return null;
-            });
-          }
-        },
-        registry: registry,
-        errorText: strings.webError,
+      bottomNavigationBar: floating || kReleaseMode
+          ? null
+          : Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(
+                nativeError != null
+                    ? (logsError
+                          ? strings.workspace.logsFailed(error: nativeError!)
+                          : strings.workspace.sendFailed(error: nativeError!))
+                    : messageSent
+                    ? strings.workspace.messageSent
+                    : strings.workspace.noJsCall,
+              ),
+            ),
+      body: SizedBox.expand(
+        key: _webViewBounds,
+        child: AssetWebView(
+          onStartWindowDrag: ref.read(desktopWindowsProvider).startDragging,
+          onSessionChanged: (value) {
+            final previous = session;
+            if (mounted) setState(() => session = value);
+            if (value != null) _sendLocale();
+            if (value != null &&
+                !identical(previous, value) &&
+                const bool.fromEnvironment('WINDOW_PRESENTATION_SMOKE_TEST')) {
+              runWindowPresentationSmokeTest(value);
+            }
+            if (value != null &&
+                !identical(previous, value) &&
+                const bool.fromEnvironment('WINDOW_SMOKE_TEST')) {
+              value.sendToJs(key: 'smoke.run').catchError((Object error) {
+                debugPrint('WINDOW_SMOKE_TEST_FAILED: $error');
+                return null;
+              });
+            }
+          },
+          registry: registry,
+          errorText: strings.webError,
+        ),
       ),
     );
   }
