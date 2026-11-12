@@ -2,6 +2,8 @@
 
 状态：设计方案，基于当前命名 handler、独立窗口、托盘和日志架构；本轮不宣称 shortcutBridge、快捷键 SDK 或系统热键已经实现。接口与示例均为拟定契约。
 
+已实现的固定快捷键：Windows 页面普通刷新 F5 / Ctrl+R。WebView 原生焦点沿用浏览器行为，Flutter 焦点及加载错误遮罩由 AssetWebView 兜底；这不依赖本文拟定的 shortcutBridge。范围与验收限制见 [在线页面权限与刷新](web-permissions-and-refresh.md)。
+
 ## 设计结论
 
 新增 shortcutBridge，承载快捷键配置和触发请求。快捷键定义由 Dart 统一管理，输入端缓存当前生效的匹配表；按键是否消费必须在输入回调内同步决定，业务执行再走现有异步桥接。

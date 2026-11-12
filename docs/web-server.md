@@ -19,6 +19,10 @@ flowchart LR
 
 普通 Debug 启动后，在开发前置页输入包含 index.html 的目录，点击“启动服务并进入应用”。留空使用内置 demo；错误目录会在开发页提示，可修改后重试。初始化和端口绑定在点击之后发生。无需填写端口或手动拼接 file URL。
 
+如果已有 Web 服务，也可输入“网页 URL”，例如 `http://localhost:5173/app?lang=zh#home` 或 `https://example.com`，点击“加载网页”或在输入框内按回车。此入口只初始化 WebView2 并设置页面地址，不启动 shelf 服务，也不读取 `WEB_ROOT`。输入必须为带主机的完整 HTTP/HTTPS URL，不接受账号密码、空白字符或无效端口；初始化期间两个启动入口均禁用，失败后保留输入供重试。网页加载或 HTTP 错误由业务页现有的加载失败提示展示。
+
+URL 模式沿用现有桥接和同源导航规则：允许相同 scheme/host/port 下的页面跳转，其他源的跳转会被取消（包括跨源重定向）；需要原生能力的页面须自行加载桥接 SDK。
+
 也可配置编译参数：
 ```powershell
 flutter run -d windows --dart-define=WEB_ROOT=C:/web-demo

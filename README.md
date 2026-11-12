@@ -102,6 +102,8 @@ Windows CI 配置位于 `.github/workflows/windows.yml`，执行生成、分析�
 
 进一步阅读：[架构方案](docs/architecture.md)、[桥接协议](docs/bridge.md)。
 
+本次功能分组及提交验证见[功能提交日志表](docs/commit-log.md)。
+
 本轮文档与代码复核、已落实的优化及后续边界见 [优化复核](docs/optimization-review.md)，检查结果见 [验证记录](docs/validation.md)。
 
 ## VSCode Windows 调试（共享盘工程）

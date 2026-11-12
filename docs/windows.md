@@ -6,7 +6,8 @@
 
 普通关闭和退出应用是两条独立路径：
 
-- 主窗口的标题栏关闭、Alt+F4（SC_CLOSE）和 WM_CLOSE：先确认托盘可用，只隐藏主窗口，副窗口的显示、位置、置顶及自身 engine/服务保持独立，主窗口也保留 engine、JS、HTTP 服务与状态。重复关闭保持幂等。
+- 主窗口的标题栏关闭、Alt+F4（SC_CLOSE）和 WM_CLOSE：弹出“关闭译员同传窗口？”确认框。取消或 Esc 保持窗口；“最小化到托盘”先确认托盘可用，再只隐藏主窗口；“退出应用”使用全窗口 prepareExit 流程。重复关闭只显示一个确认框，启动页、加载中和启动失败页同样支持确认。
+- “本次运行不再询问”只在成功最小化到托盘后生效，后续关闭直接隐藏主窗口；取消和退出不记忆该选择，重启恢复询问。隐藏时副窗口的显示、位置、置顶及自身 engine/服务保持独立，主窗口也保留 engine、JS、HTTP 服务与状态。
 - 托盘单击/键盘激活或“显示主窗口”：只恢复主窗口原来的 HWND，不改变任何副窗口的可见性、位置、最小化或置顶状态，不重新启动进程、不重建正常隐藏的 engine。主窗口意外被外部销毁时，独立托盘仍可保活并在唤回时重建主窗口。
 - 单独关闭副窗口：卸载其 UI、停止自己的 HTTP 服务、销毁该窗口，不退出主进程。
 - 托盘菜单“退出应用”：通知所有 engine 的 prepareExit，卸载 UI 和停止 HTTP，再销毁窗口、移除托盘并发送进程退出消息。系统关机/注销仍可销毁应用。
@@ -90,7 +91,7 @@ cd ../..
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tool/test_windows_tray.ps1 -MinimumWindows 2 -VerifyWindowBridge
 ```
 
-Debug 专用原生测试等待两个真实窗口出现，再执行标题栏系统关闭路径，跨多个消息循环检查：主窗口 HWND 有效且隐藏，副窗口 HWND、可见性、位置和置顶不变；Shell_NotifyIconGetRect 可找到独立托盘图标，通知唤回只恢复主窗口。最后再次隐藏并显式退出，要求退出码 0。-VerifyWindowBridge 还要求两个 engine 的真实 JS 报告通过：自定义标题/尺寸/初始置顶与嵌套 JSON 参数已在新窗口读取。
+Debug 专用原生测试等待两个真实窗口出现，再执行标题栏系统关闭路径。带 --tray-smoke-report 参数时，Debug 专用应答器在确认框首帧后自动选择最小化，输出 TRAY_CLOSE_CONFIRMATION_SMOKE_TEST: passed（Release 移除此应答器）。跨多个消息循环检查：主窗口 HWND 有效且隐藏，副窗口 HWND、可见性、位置和置顶不变；Shell_NotifyIconGetRect 可找到独立托盘图标，通知唤回只恢复主窗口。最后再次隐藏并显式退出，要求退出码 0。取消、Esc、三种按钮及记忆语义另由 close_confirmation_test.dart 验证。-VerifyWindowBridge 还要求两个 engine 的真实 JS 报告通过：自定义标题/尺寸/初始置顶与嵌套 JSON 参数已在新窗口读取。
 
 双窗口独立性回归在 HTTP 静态页面上执行，报告及 stdout/stderr 位于本地 apps/desktop/build。
 
@@ -100,6 +101,14 @@ Debug 专用原生测试等待两个真实窗口出现，再执行标题栏系�
 
 独立显示语义的最终回归报告：tray-smoke-dd7c579954a64a03953d45af8af40797.json。windowsBefore=2、mainHiddenOtherWindowsUnchanged=true、trayIconPresent=true、sameWindowsRestored=true，进程退出码 0；JS 窗口创建配置和数据回传报告均通过。
 
+
+## 同传窗口模式与拖动
+
+网页可直接调用 `interpreterSetPinned(bool)` 和 `interpreterSetWindowSize({width?, height?, mode?, resizable?, x?, y?})`。floating 自动置顶并隐藏标题栏、系统按钮与 Flutter 工具栏，默认可拖动位置，禁止边缘缩放；显式 `resizable: true` 开启缩放。normal 始终强制允许缩放，忽略业务传入的 false，确保标题栏、系统菜单及窗口按钮完整可用。切回 normal 恢复进入悬浮前的位置、尺寸、最大化状态、窗口样式及置顶状态，重新支持标题栏、系统菜单和边缘操作；normal → normal 只调整传入的维度。所有字段均可省略；省略 mode 保持当前模式，省略宽高保持对应尺寸。floating → normal 若显式指定 x/y/宽高，则在恢复缓存后逐项覆盖指定字段；省略 resizable 保持当前策略，首次进入 floating 默认禁止缩放。首次进入 floating 默认放到当前显示器工作区右上角，顶部及右侧留 24 逻辑像素；已悬浮时调整尺寸不会重新定位。主窗口启动在鼠标所在工作区水平居中、纵向取剩余空间的 40%，首次显示前完成；副窗口和托盘恢复保持既有定位。x/y 为虚拟桌面物理像素，支持负坐标，此 JS 接口宽高为网页视口逻辑像素（window.innerWidth/innerHeight），宿主补足 Flutter 界面占用空间；原生内部 setWindowSize 与 clientWidth/clientHeight 仍使用客户区逻辑像素。
+
+正常/悬浮模式均支持从空白或普通内容区域按住鼠标左键拖动，保留输入框、按钮、链接、滑块、可编辑区域及滚动交互。网页监听由宿主自动注入，Flutter 界面有独立背景拖动处理。详细参数、示例与测试命令见 [网页 JS 接入说明](web-page-js-integration.md)。
+
+2026-11-10：Windows ARM64 Debug 原生集成测试通过 6 次真实 JS 模式切换，验证实际标题栏/缩放样式、客户区与网页视口尺寸、两种初始置顶状态的恢复，以及网页文档不重载。退出码为 0。网页拖动判定、Flutter 背景与控件排除另由 JS/Widget 测试覆盖。
 
 ## 独立日志窗口
 
