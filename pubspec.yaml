@@ -6,6 +6,7 @@ workspace:
   - apps/desktop
   - modules/core
   - modules/web_bridge
+  - modules/web_bridge_generator
   - modules/webview
   - modules/localization
   - modules/interpretation
