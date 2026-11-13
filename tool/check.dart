@@ -34,6 +34,18 @@ Future<void> main() async {
         ],
         root,
       ),
+    if (Platform.isWindows)
+      (
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          'tool/test_inno_setup.ps1',
+        ],
+        root,
+      ),
     ('node', ['tool/test_i18n.cjs'], root),
     for (final name in [
       'bridge.js',

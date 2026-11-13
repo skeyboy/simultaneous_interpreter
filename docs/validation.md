@@ -277,3 +277,11 @@ AssetWebView 的 initialUserScripts 新增 windows-flutter-env，仅 Platform.is
 ## 2026-11-13 打包版本控制
 
 新增 package_version.ps1 分配本地/CI build，Release 标签或参数设置 version；打包显式传 Flutter 构建版本，SkipBuild 检查现有 exe 版本，CI version job 给两个架构提供同一身份。Windows PowerShell 5.1 自动测试通过，包含连续递增、切换 Release 不重置 build、CI 双架构/重试一致、新流水线递增、显式版本、4进程并发分配、非法版本/溢出及损坏计数文件拒绝。此轮没有安装或发布新 Release，远端打包结果以 Actions 实际状态为准。
+
+## 2026-11-13 CI Inno Setup 预装版本兼容修复
+
+Actions 43392922470 的 x64 与 ARM64 均在打包工具安装阶段失败：Runner 已预装 Inno Setup 6.7.1，原工作流强制 choco install --version=6.4.3，被 Chocolatey 作为降级拒绝；应用编译尚未开始，universal 被依赖失败跳过。
+
+已将架构构建和 universal 的安装步骤统一接入 tool/windows/inno_setup.ps1：优先查找并验证现有 ISCC >=6.3，复用较新的版本；缺失或过旧时才执行不固定旧版本的 choco upgrade，再检查实际编译器并导出目录到 GITHUB_PATH。安装器输出仅写日志，不混入函数返回路径。Inno7版本资源为0时查询编译引擎 --version。
+
+本地 Windows PowerShell 自动测试通过：复用6.7.1和7.x、不存在/过旧时安装、安装失败、安装后仍无有效编译器。真实本地 Inno7.1.1 也成功检测并复用，未安装或降级软件。测试已加入 tool/check.dart；远端最终状态需以新提交的 Actions 为准。

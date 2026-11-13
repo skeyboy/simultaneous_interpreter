@@ -127,3 +127,5 @@ CI 由 Windows validation 的 version job 统一计算“pubspec基线 build + g
 例：./tool/package_windows.ps1 -Architecture arm64 -ReleaseVersion v2.3.8 自动分配新 build，并通过 Flutter --build-name/--build-number 写入 exe；安装器、便携包文件名、package-version.json 与二进制版本一致。手工合并双架构时应先确定同一个 -BuildNumber，再传给两个构建脚本。
 
 -SkipBuild 只用于复打包已有二进制，必须用 -ReleaseVersion/-BuildNumber 指定其实际身份；脚本检查 exe ProductVersion，拒绝将旧 exe 重命名为新 build。若需要新 build，必须重新构建。自动验证见 tool/test_package_version.ps1（已加入 tool/check.dart）。
+
+CI 打包工具会复用 Runner 已有且版本 >=6.3 的 Inno Setup；无需强制安装6.4.3。只有缺失或版本不足时才安装/升级，并将已验证的 ISCC 目录加入后续步骤 PATH。两个架构和 universal 使用相同检测逻辑。
