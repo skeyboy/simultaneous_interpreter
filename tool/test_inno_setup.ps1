@@ -1,5 +1,23 @@
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'windows/inno_setup.ps1')
+function Assert($condition, [string]$message) { if (-not $condition) { throw $message } }
+# Exercise actual discovery/version parsing before mocking provisioning. This
+# catches the zero-resource launcher and nonstandard install-path regression.
+$fixture = Join-Path ([IO.Path]::GetTempPath()) ('si-inno-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $fixture | Out-Null
+$fakeCompiler = Join-Path $fixture 'ISCC.exe'
+[IO.File]::WriteAllBytes($fakeCompiler, [byte[]]@())
+try {
+    $candidate = [pscustomobject]@{ Path = $fakeCompiler; RegisteredVersion = '6.7.1' }
+    $detected = Find-CompatibleInnoSetup -Candidates @($candidate)
+    Assert ($detected -eq $fakeCompiler) 'Registry version 6.7.1 must work with zeroed EXE resources.'
+    $candidate.RegisteredVersion = '6.2.0'
+    Assert (-not (Find-CompatibleInnoSetup -Candidates @($candidate))) 'Registry version below minimum must fail.'
+    Assert (-not (Find-CompatibleInnoSetup -Candidates @([pscustomobject]@{Path = (Join-Path $fixture 'missing.exe'); RegisteredVersion = '6.7.1'}))) 'Registry version without actual executable must fail.'
+} finally {
+    Remove-Item -LiteralPath $fakeCompiler -Force
+    Remove-Item -LiteralPath $fixture -Force
+}
 $testState = @{ Version = [version]'6.7.1'; Calls = 0; Fail = $false; MissingAfterInstall = $false }
 function Find-CompatibleInnoSetup {
     param([version]$MinimumVersion)
@@ -12,7 +30,6 @@ function choco {
     $global:LASTEXITCODE = if ($testState.Fail) { 1 } else { 0 }
     if (-not $testState.MissingAfterInstall) { $testState.Version = [version]'6.7.1' }
 }
-function Assert($condition, [string]$message) { if (-not $condition) { throw $message } }
 $compiler = Ensure-CompatibleInnoSetup
 Assert ($compiler -and $testState.Calls -eq 0) 'Existing 6.7.1 must not invoke Chocolatey.'
 $testState.Version = [version]'7.1.1'
