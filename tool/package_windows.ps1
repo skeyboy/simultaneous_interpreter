@@ -6,11 +6,14 @@ param(
     [string]$OutputDirectory = '',
     [string]$IsccPath = '',
     [string]$StartupUrl = '',
+    [string]$ReleaseVersion = '',
+    [int]$BuildNumber = 0,
     [switch]$SkipBuild,
     [switch]$PortableOnly
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'windows/startup_config.ps1')
+. (Join-Path $PSScriptRoot 'windows/package_version.ps1')
 $StartupUrl = Get-WindowsStartupUrl $StartupUrl
 if (-not $Workspace) { $Workspace = Join-Path $PSScriptRoot '..' }
 $root = (Resolve-Path -LiteralPath $Workspace).ProviderPath
@@ -35,12 +38,10 @@ if (-not $PortableOnly -and -not $IsccPath) {
 if (-not $PortableOnly -and (-not $IsccPath -or -not (Test-Path -LiteralPath $IsccPath))) {
     throw 'Install Inno Setup 6.3 or newer (https://jrsoftware.org/isdl.php), or pass -IsccPath.'
 }
-$pubspec = Get-Content -LiteralPath (Join-Path $root 'apps/desktop/pubspec.yaml') -Raw
-if ($pubspec -notmatch '(?m)^version:\s*(\d+\.\d+\.\d+)\+(\d+)\s*$') {
-    throw 'Expected desktop pubspec version in major.minor.patch+build format.'
-}
-$version = $Matches[1]
-$buildNumber = $Matches[2]
+$identity = Resolve-WindowsPackageVersion -Workspace $root -ReleaseVersion $ReleaseVersion -BuildNumber $BuildNumber
+$version = $identity.Version
+$buildNumber = $identity.BuildNumber
+Write-Host "Packaging version: $($identity.FullVersion)"
 $packageName = "simultaneous-interpreter-$version+$buildNumber-windows-$Architecture"
 $release = Join-Path $root "apps/desktop/build/windows/$Architecture/runner/Release"
 $nugetDirectory = Join-Path $env:USERPROFILE 'Documents/developments/nuget'
@@ -60,13 +61,17 @@ if (-not $SkipBuild) {
         if ($LASTEXITCODE -ne 0) { throw 'Code generation failed.' }
         Push-Location (Join-Path $root 'apps/desktop')
         try {
-            & flutter build windows --release --no-pub
+            & flutter build windows --release --no-pub "--build-name=$version" "--build-number=$buildNumber"
             if ($LASTEXITCODE -ne 0) { throw 'Windows release build failed.' }
         } finally { Pop-Location }
     } finally { Pop-Location }
 }
 foreach ($required in @('simultaneous_interpreter.exe', 'flutter_windows.dll', 'flutter_inappwebview_windows_plugin.dll', 'WebView2Loader.dll', 'data/app.so', 'data/icudtl.dat', 'data/flutter_assets')) {
     if (-not (Test-Path -LiteralPath (Join-Path $release $required))) { throw "Missing release file: $required. Build $Architecture first." }
+}
+$binaryVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $release 'simultaneous_interpreter.exe')).ProductVersion
+if ($binaryVersion -ne $identity.FullVersion) {
+    throw "Built executable version '$binaryVersion' does not match '$($identity.FullVersion)'. Rebuild, or use -SkipBuild with the exact -ReleaseVersion and -BuildNumber of the existing binary."
 }
 
 # Stage in a new directory so old releases cannot leak into the installer.
@@ -75,6 +80,8 @@ $bundle = Join-Path $stage $packageName
 New-Item -ItemType Directory -Force -Path $bundle, $OutputDirectory | Out-Null
 Copy-Item -Path (Join-Path $release '*') -Destination $bundle -Recurse
 Write-WindowsStartupConfig $bundle $StartupUrl
+@{version = $version; buildNumber = $buildNumber; architecture = $Architecture} |
+    ConvertTo-Json | Set-Content -LiteralPath (Join-Path $bundle 'package-version.json') -Encoding utf8
 
 # App-local VC runtime: users need no separate Visual C++ redistributable installation.
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'

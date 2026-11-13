@@ -54,6 +54,7 @@ class TranslationsZhTw extends Translations with BaseTranslations<AppLocale, Tra
 	@override late final Translations$web$zh_TW web = Translations$web$zh_TW.internal(_root);
 	@override late final Translations$native$zh_TW native = Translations$native$zh_TW.internal(_root);
 	@override late final Translations$microphonePermission$zh_TW microphonePermission = Translations$microphonePermission$zh_TW.internal(_root);
+	@override late final Translations$shortcuts$zh_TW shortcuts = Translations$shortcuts$zh_TW.internal(_root);
 }
 
 // Path: closeConfirmation
@@ -235,6 +236,61 @@ class Translations$web$zh_TW extends Translations$web$en {
 	@override String get deviceUnreadable => '無法讀取裝置，請檢查驅動程式或其他應用程式是否正在使用。';
 	@override String get microphoneFailed => '檢測失敗';
 	@override String get pageHidden => '網頁已隱藏';
+	@override String get shortcutHeading => '快捷键设置 · Debug';
+	@override String get shortcutDescription => '可选择模拟设置测试或真实系统全局快捷键。真实绑定独立保存，下次启动此 Debug demo 时恢复。动作仅切换演示状态，不启动实际同传服务。';
+	@override String get shortcutMode => '测试模式';
+	@override String get shortcutSimulated => '模拟模式 · 不注册系统热键';
+	@override String get shortcutNative => '真实模式 · 系统全局快捷键';
+	@override String get shortcutConnect => '连接真实后端';
+	@override String get shortcutAction => '测试动作';
+	@override String get shortcutInterpretation => '切换演示同传状态';
+	@override String get shortcutSubtitle => '切换演示字幕状态';
+	@override String get shortcutKey => '功能键';
+	@override String get shortcutRecord => '开始录制';
+	@override String get shortcutRecordHint => '点击录制后按 Ctrl/Alt + 功能键；Esc 取消';
+	@override String get shortcutCheck => '检查冲突';
+	@override String get shortcutSave => '保存 / 更新所选动作';
+	@override String get shortcutEnable => '启用 / 停用所选动作';
+	@override String get shortcutDelete => '删除所选绑定';
+	@override String get shortcutRetry => '重试注册';
+	@override String get shortcutRefresh => '读取绑定 / 执行结果';
+	@override String get shortcutSimulationTests => '模拟：故障注入与恢复测试';
+	@override String get shortcutSimulationHint => '模拟状态与系统热键、真实配置完全隔离。模拟重启从内存快照恢复；刷新页面会清空模拟配置。';
+	@override String get shortcutFailure => '下一次模拟保存失败';
+	@override String get shortcutFailureOccupied => '系统组合键不可用';
+	@override String get shortcutFailureStore => '配置保存失败';
+	@override String get shortcutInject => '注入失败';
+	@override String get shortcutRestore => '模拟服务重启';
+	@override String get shortcutSimFire => '模拟触发所选动作';
+	@override String get shortcutVerify => '运行隔离模拟测试集';
+	@override String get shortcutNativeTests => '真实测试：焦点、后台与持久化';
+	@override String get shortcutNativeStep1 => '切换真实模式并保存绑定。将相同组合键分配给另一个动作，检查冲突提示。停用仍保留配置占位，删除或改键后才释放占位。';
+	@override String get shortcutNativeStep2 => '分别在 WebView 获得焦点、其他应用获得焦点、窗口最小化及隐藏到托盘时按键。每次被接受的操作都应增加真实计数，且不唤回窗口。';
+	@override String get shortcutNativeStep3 => '刷新页面，再完全退出并重启 Debug 应用。打开内置 demo，不再次保存，直接按已保存的快捷键验证恢复。';
+	@override String get shortcutNativeStep4 => '后台运行 1、5、30 分钟后读取结果，对照 fired/complete 记录与焦点状态。停用、删除后不应响应；测试结束请删除真实测试绑定。';
+	@override String get shortcutBindings => '绑定与原生执行历史';
+	@override String get shortcutResults => '测试结果';
+	@override String get shortcutEvents => 'Web 动作计数与事件';
+	@override String get shortcutNativeHint => 'Debug 主窗口真实注册系统热键。切到模拟模式后，已保存的真实绑定仍然有效；请明确停用或删除以释放。';
+	@override String get shortcutConflict => '该组合键已分配给其他动作。请查看已有绑定，修改或删除后重试；本次设置未保存。';
+	@override String get shortcutOccupied => '系统注册失败，组合键可能被系统保留或其他程序占用。请更换组合键，或释放占用后重试；原配置保留。';
+	@override String get shortcutSaveFailed => '配置未能保存，保留原绑定；请查看结果中的清理错误。';
+	@override String get shortcutRevision => '配置已被更新，请读取最新绑定后重新保存。';
+	@override String get shortcutInvalidKey => '请使用 Ctrl 和/或 Alt + F1–F24（不含 F12）；暂不支持 Win/Meta 或纯修饰键。';
+	@override String get shortcutNotReady => '网页尚未就绪，请加载完成后重新连接。';
+	@override String get shortcutPrecheck => '未发现已配置的冲突；保存时才检查系统是否可注册。';
+	@override String get shortcutSaved => '真实绑定已保存，请检查下方注册与投递状态。';
+	@override String get shortcutSimSaved => '模拟绑定已保存，未注册系统热键。';
+	@override String get shortcutSelectSaved => '请先保存所选测试动作。';
+	@override String get shortcutNativeUnavailable => '真实测试需在 Debug 主窗口的内置 assets demo 中运行。模拟测试仍可使用；初始化失败时请查看后端结果。';
+	@override String get webShortcutHeading => 'Web 配置驱动快捷键 · Debug';
+	@override String get webShortcutDescription => 'Web 在启动和修改设置后发送完整配置；App 绑定并监听按键，命中后回传 action。输入期间暂停绑定。';
+	@override String get webShortcutConfig => '配置（enabled、bindings）';
+	@override String get webShortcutApply => '应用配置';
+	@override String get webShortcutPause => '暂停 / 恢复';
+	@override String get webShortcutHint => '初始停用。将 enabled 改为 true 并应用后可测试 F20；动作名和按键均可修改。每次替换本页面全部绑定。';
+	@override String get webShortcutEvents => '收到的 App 动作';
+	@override String get webShortcutLegacy => '下方为独立的持久化快捷键 API 测试区。';
 }
 
 // Path: native
@@ -266,6 +322,30 @@ class Translations$microphonePermission$zh_TW extends Translations$microphonePer
 	@override String get close => '關閉';
 	@override String get openSettings => '系統麥克風設定';
 	@override String get allow => '允許';
+}
+
+// Path: shortcuts
+class Translations$shortcuts$zh_TW extends Translations$shortcuts$en {
+	Translations$shortcuts$zh_TW.internal(TranslationsZhTw root) : this._root = root, super.internal(root);
+
+	final TranslationsZhTw _root; // ignore: unused_field
+
+	// Translations
+	@override String get conflict => '此組合鍵已分配，請修改或刪除現有綁定。';
+	@override String get unavailable => '系統無法註冊此組合鍵，請更換組合鍵或釋放佔用後重試。';
+	@override String get unsupportedKey => '請使用 Control 或 Alt + F1–F24（不含 F12）。';
+	@override String get unsupportedScope => '不支援此快捷鍵範圍。';
+	@override String get revision => '設定已被其他視窗更新，請重新整理後儲存。';
+	@override String get persistence => '設定儲存失敗，已保留原設定。';
+	@override String get forbidden => '目前頁面無權管理這些快捷鍵。';
+	@override String get stale => '頁面已變更，請重新連線。';
+	@override String get notReady => '網頁尚未就緒。';
+	@override String get actionMissing => '此動作未獲應用程式授權。';
+	@override String get backend => '快捷鍵服務無法使用。';
+	@override String get invalid => '快捷鍵請求無效。';
+	@override String get timeout => '快捷鍵操作逾時，重試前請先確認已儲存的設定。';
+	@override String get closed => '快捷鍵連線已關閉。';
+	@override String get cleanup => '註冊清理失敗，請先重試再修改設定。';
 }
 
 /// The flat map containing all translations for locale <zh-TW>.
@@ -410,6 +490,61 @@ extension on TranslationsZhTw {
 			'web.deviceUnreadable' => '無法讀取裝置，請檢查驅動程式或其他應用程式是否正在使用。',
 			'web.microphoneFailed' => '檢測失敗',
 			'web.pageHidden' => '網頁已隱藏',
+			'web.shortcutHeading' => '快捷键设置 · Debug',
+			'web.shortcutDescription' => '可选择模拟设置测试或真实系统全局快捷键。真实绑定独立保存，下次启动此 Debug demo 时恢复。动作仅切换演示状态，不启动实际同传服务。',
+			'web.shortcutMode' => '测试模式',
+			'web.shortcutSimulated' => '模拟模式 · 不注册系统热键',
+			'web.shortcutNative' => '真实模式 · 系统全局快捷键',
+			'web.shortcutConnect' => '连接真实后端',
+			'web.shortcutAction' => '测试动作',
+			'web.shortcutInterpretation' => '切换演示同传状态',
+			'web.shortcutSubtitle' => '切换演示字幕状态',
+			'web.shortcutKey' => '功能键',
+			'web.shortcutRecord' => '开始录制',
+			'web.shortcutRecordHint' => '点击录制后按 Ctrl/Alt + 功能键；Esc 取消',
+			'web.shortcutCheck' => '检查冲突',
+			'web.shortcutSave' => '保存 / 更新所选动作',
+			'web.shortcutEnable' => '启用 / 停用所选动作',
+			'web.shortcutDelete' => '删除所选绑定',
+			'web.shortcutRetry' => '重试注册',
+			'web.shortcutRefresh' => '读取绑定 / 执行结果',
+			'web.shortcutSimulationTests' => '模拟：故障注入与恢复测试',
+			'web.shortcutSimulationHint' => '模拟状态与系统热键、真实配置完全隔离。模拟重启从内存快照恢复；刷新页面会清空模拟配置。',
+			'web.shortcutFailure' => '下一次模拟保存失败',
+			'web.shortcutFailureOccupied' => '系统组合键不可用',
+			'web.shortcutFailureStore' => '配置保存失败',
+			'web.shortcutInject' => '注入失败',
+			'web.shortcutRestore' => '模拟服务重启',
+			'web.shortcutSimFire' => '模拟触发所选动作',
+			'web.shortcutVerify' => '运行隔离模拟测试集',
+			'web.shortcutNativeTests' => '真实测试：焦点、后台与持久化',
+			'web.shortcutNativeStep1' => '切换真实模式并保存绑定。将相同组合键分配给另一个动作，检查冲突提示。停用仍保留配置占位，删除或改键后才释放占位。',
+			'web.shortcutNativeStep2' => '分别在 WebView 获得焦点、其他应用获得焦点、窗口最小化及隐藏到托盘时按键。每次被接受的操作都应增加真实计数，且不唤回窗口。',
+			'web.shortcutNativeStep3' => '刷新页面，再完全退出并重启 Debug 应用。打开内置 demo，不再次保存，直接按已保存的快捷键验证恢复。',
+			'web.shortcutNativeStep4' => '后台运行 1、5、30 分钟后读取结果，对照 fired/complete 记录与焦点状态。停用、删除后不应响应；测试结束请删除真实测试绑定。',
+			'web.shortcutBindings' => '绑定与原生执行历史',
+			'web.shortcutResults' => '测试结果',
+			'web.shortcutEvents' => 'Web 动作计数与事件',
+			'web.shortcutNativeHint' => 'Debug 主窗口真实注册系统热键。切到模拟模式后，已保存的真实绑定仍然有效；请明确停用或删除以释放。',
+			'web.shortcutConflict' => '该组合键已分配给其他动作。请查看已有绑定，修改或删除后重试；本次设置未保存。',
+			'web.shortcutOccupied' => '系统注册失败，组合键可能被系统保留或其他程序占用。请更换组合键，或释放占用后重试；原配置保留。',
+			'web.shortcutSaveFailed' => '配置未能保存，保留原绑定；请查看结果中的清理错误。',
+			'web.shortcutRevision' => '配置已被更新，请读取最新绑定后重新保存。',
+			'web.shortcutInvalidKey' => '请使用 Ctrl 和/或 Alt + F1–F24（不含 F12）；暂不支持 Win/Meta 或纯修饰键。',
+			'web.shortcutNotReady' => '网页尚未就绪，请加载完成后重新连接。',
+			'web.shortcutPrecheck' => '未发现已配置的冲突；保存时才检查系统是否可注册。',
+			'web.shortcutSaved' => '真实绑定已保存，请检查下方注册与投递状态。',
+			'web.shortcutSimSaved' => '模拟绑定已保存，未注册系统热键。',
+			'web.shortcutSelectSaved' => '请先保存所选测试动作。',
+			'web.shortcutNativeUnavailable' => '真实测试需在 Debug 主窗口的内置 assets demo 中运行。模拟测试仍可使用；初始化失败时请查看后端结果。',
+			'web.webShortcutHeading' => 'Web 配置驱动快捷键 · Debug',
+			'web.webShortcutDescription' => 'Web 在启动和修改设置后发送完整配置；App 绑定并监听按键，命中后回传 action。输入期间暂停绑定。',
+			'web.webShortcutConfig' => '配置（enabled、bindings）',
+			'web.webShortcutApply' => '应用配置',
+			'web.webShortcutPause' => '暂停 / 恢复',
+			'web.webShortcutHint' => '初始停用。将 enabled 改为 true 并应用后可测试 F20；动作名和按键均可修改。每次替换本页面全部绑定。',
+			'web.webShortcutEvents' => '收到的 App 动作',
+			'web.webShortcutLegacy' => '下方为独立的持久化快捷键 API 测试区。',
 			'native.showMain' => '顯示主視窗',
 			'native.exit' => '結束應用程式',
 			'native.secondaryTitle' => '譯員同傳 · 子視窗',
@@ -423,6 +558,21 @@ extension on TranslationsZhTw {
 			'microphonePermission.close' => '關閉',
 			'microphonePermission.openSettings' => '系統麥克風設定',
 			'microphonePermission.allow' => '允許',
+			'shortcuts.conflict' => '此組合鍵已分配，請修改或刪除現有綁定。',
+			'shortcuts.unavailable' => '系統無法註冊此組合鍵，請更換組合鍵或釋放佔用後重試。',
+			'shortcuts.unsupportedKey' => '請使用 Control 或 Alt + F1–F24（不含 F12）。',
+			'shortcuts.unsupportedScope' => '不支援此快捷鍵範圍。',
+			'shortcuts.revision' => '設定已被其他視窗更新，請重新整理後儲存。',
+			'shortcuts.persistence' => '設定儲存失敗，已保留原設定。',
+			'shortcuts.forbidden' => '目前頁面無權管理這些快捷鍵。',
+			'shortcuts.stale' => '頁面已變更，請重新連線。',
+			'shortcuts.notReady' => '網頁尚未就緒。',
+			'shortcuts.actionMissing' => '此動作未獲應用程式授權。',
+			'shortcuts.backend' => '快捷鍵服務無法使用。',
+			'shortcuts.invalid' => '快捷鍵請求無效。',
+			'shortcuts.timeout' => '快捷鍵操作逾時，重試前請先確認已儲存的設定。',
+			'shortcuts.closed' => '快捷鍵連線已關閉。',
+			'shortcuts.cleanup' => '註冊清理失敗，請先重試再修改設定。',
 			_ => null,
 		};
 	}

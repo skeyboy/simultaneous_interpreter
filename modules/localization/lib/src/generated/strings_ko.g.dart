@@ -54,6 +54,7 @@ class TranslationsKo extends Translations with BaseTranslations<AppLocale, Trans
 	@override late final _Translations$web$ko web = _Translations$web$ko._(_root);
 	@override late final _Translations$native$ko native = _Translations$native$ko._(_root);
 	@override late final _Translations$microphonePermission$ko microphonePermission = _Translations$microphonePermission$ko._(_root);
+	@override late final _Translations$shortcuts$ko shortcuts = _Translations$shortcuts$ko._(_root);
 }
 
 // Path: closeConfirmation
@@ -235,6 +236,61 @@ class _Translations$web$ko extends Translations$web$en {
 	@override String get deviceUnreadable => '기기를 읽을 수 없습니다. 드라이버나 다른 앱의 사용 여부를 확인하세요.';
 	@override String get microphoneFailed => '확인 실패';
 	@override String get pageHidden => '페이지가 숨겨졌습니다';
+	@override String get shortcutHeading => 'Shortcut settings · Debug';
+	@override String get shortcutDescription => 'Use simulated settings tests or real system hotkeys. Native bindings are saved independently and restored when this Debug demo starts again. Actions toggle demo state only; no translation service is started.';
+	@override String get shortcutMode => 'Test mode';
+	@override String get shortcutSimulated => 'Simulated · no system registration';
+	@override String get shortcutNative => 'Native · global hotkeys';
+	@override String get shortcutConnect => 'Connect native backend';
+	@override String get shortcutAction => 'Demo action';
+	@override String get shortcutInterpretation => 'Toggle demo interpretation';
+	@override String get shortcutSubtitle => 'Toggle demo subtitles';
+	@override String get shortcutKey => 'Function key';
+	@override String get shortcutRecord => 'Record shortcut';
+	@override String get shortcutRecordHint => 'Click Record, then press Ctrl/Alt + F-key; Esc cancels';
+	@override String get shortcutCheck => 'Check conflicts';
+	@override String get shortcutSave => 'Save / update selected action';
+	@override String get shortcutEnable => 'Enable / disable selected action';
+	@override String get shortcutDelete => 'Delete selected binding';
+	@override String get shortcutRetry => 'Retry registration';
+	@override String get shortcutRefresh => 'Read bindings / results';
+	@override String get shortcutSimulationTests => 'Simulated failure and restore tests';
+	@override String get shortcutSimulationHint => 'Simulation is isolated from system hotkeys and native settings. Restore recreates a service from an in-memory snapshot; refreshing this page clears simulated settings.';
+	@override String get shortcutFailure => 'Next simulated save failure';
+	@override String get shortcutFailureOccupied => 'System combination unavailable';
+	@override String get shortcutFailureStore => 'Settings write failed';
+	@override String get shortcutInject => 'Inject failure';
+	@override String get shortcutRestore => 'Simulate service restart';
+	@override String get shortcutSimFire => 'Simulate selected action';
+	@override String get shortcutVerify => 'Run isolated simulated suite';
+	@override String get shortcutNativeTests => 'Native tests: focus, background and persistence';
+	@override String get shortcutNativeStep1 => 'Choose Native mode and save a binding. Assign the same key to the other action to check the conflict message. A disabled binding keeps its key reservation; delete or change it to release that reservation.';
+	@override String get shortcutNativeStep2 => 'Press the saved key with the WebView focused, then while another app is focused, then minimized or hidden to the tray. Each accepted action must update the native counter without restoring the window.';
+	@override String get shortcutNativeStep3 => 'Refresh this page, then exit and restart the Debug app. Open the built-in demo and press the saved key without saving again.';
+	@override String get shortcutNativeStep4 => 'Read results after 1, 5 and 30 minutes in the background. Compare fired/complete records and focus state. Disabled/deleted bindings must stop responding; delete test bindings when finished.';
+	@override String get shortcutBindings => 'Bindings and native execution history';
+	@override String get shortcutResults => 'Test result';
+	@override String get shortcutEvents => 'Web action counters and events';
+	@override String get shortcutNativeHint => 'Real system registration in the Debug main window. Saved bindings stay active in simulation mode too; disable or delete them explicitly to release them.';
+	@override String get shortcutConflict => 'This combination is already configured for another action. View saved bindings and change or delete the existing binding; this change was not saved.';
+	@override String get shortcutOccupied => 'System registration failed: the combination may be reserved or used by another app. Choose another key or retry after releasing it. Existing settings are retained.';
+	@override String get shortcutSaveFailed => 'Settings could not be saved. The previous binding is retained; inspect the results for cleanup errors.';
+	@override String get shortcutRevision => 'Settings changed. Read the latest bindings and save again.';
+	@override String get shortcutInvalidKey => 'Use Ctrl and/or Alt with F1–F24, excluding F12. Win/Meta and modifier-only bindings are unsupported.';
+	@override String get shortcutNotReady => 'The web page is not ready. Reconnect after it finishes loading.';
+	@override String get shortcutPrecheck => 'No configured conflict found. System availability is checked only when saving.';
+	@override String get shortcutSaved => 'Native binding saved. Check registration and delivery status below.';
+	@override String get shortcutSimSaved => 'Simulated binding saved; no system registration was made.';
+	@override String get shortcutSelectSaved => 'Save the selected demo action first.';
+	@override String get shortcutNativeUnavailable => 'Native tests require the built-in assets demo in the Debug main window. Simulation remains available; read backend results if initialization failed.';
+	@override String get webShortcutHeading => 'Web-driven shortcuts · Debug';
+	@override String get webShortcutDescription => 'The Web sends the complete configuration on startup and after edits. The app binds keys and returns the matching action. Input focus pauses registration.';
+	@override String get webShortcutConfig => 'Configuration (enabled, bindings)';
+	@override String get webShortcutApply => 'Apply configuration';
+	@override String get webShortcutPause => 'Pause / resume';
+	@override String get webShortcutHint => 'Initially disabled. Set enabled to true and apply to test F20; action names and keys are editable. Changes replace all bindings for this page.';
+	@override String get webShortcutEvents => 'Actions received from the app';
+	@override String get webShortcutLegacy => 'The section below exercises the separate persistent shortcut API.';
 }
 
 // Path: native
@@ -266,6 +322,30 @@ class _Translations$microphonePermission$ko extends Translations$microphonePermi
 	@override String get close => '닫기';
 	@override String get openSettings => '마이크 설정';
 	@override String get allow => '허용';
+}
+
+// Path: shortcuts
+class _Translations$shortcuts$ko extends Translations$shortcuts$en {
+	_Translations$shortcuts$ko._(TranslationsKo root) : this._root = root, super.internal(root);
+
+	final TranslationsKo _root; // ignore: unused_field
+
+	// Translations
+	@override String get conflict => '이미 할당된 키입니다. 기존 설정을 변경하거나 삭제하세요.';
+	@override String get unavailable => '시스템에 등록할 수 없습니다. 다른 키를 선택하거나 다시 시도하세요.';
+	@override String get unsupportedKey => 'Control 또는 Alt와 F1–F24를 사용하세요(F12 제외).';
+	@override String get unsupportedScope => '지원하지 않는 단축키 범위입니다.';
+	@override String get revision => '다른 창에서 설정이 변경되었습니다. 새로 고치세요.';
+	@override String get persistence => '저장하지 못했습니다. 이전 설정은 유지됩니다.';
+	@override String get forbidden => '이 페이지에는 관리 권한이 없습니다.';
+	@override String get stale => '페이지가 변경되었습니다. 다시 연결하세요.';
+	@override String get notReady => '웹 페이지가 준비되지 않았습니다.';
+	@override String get actionMissing => '앱에서 허용하지 않은 동작입니다.';
+	@override String get backend => '단축키 서비스를 사용할 수 없습니다.';
+	@override String get invalid => '잘못된 단축키 요청입니다.';
+	@override String get timeout => '시간이 초과되었습니다. 재시도 전에 저장된 설정을 확인하세요.';
+	@override String get closed => '단축키 연결이 닫혔습니다.';
+	@override String get cleanup => '등록 정리에 실패했습니다. 설정 변경 전에 다시 시도하세요.';
 }
 
 /// The flat map containing all translations for locale <ko>.
@@ -410,6 +490,61 @@ extension on TranslationsKo {
 			'web.deviceUnreadable' => '기기를 읽을 수 없습니다. 드라이버나 다른 앱의 사용 여부를 확인하세요.',
 			'web.microphoneFailed' => '확인 실패',
 			'web.pageHidden' => '페이지가 숨겨졌습니다',
+			'web.shortcutHeading' => 'Shortcut settings · Debug',
+			'web.shortcutDescription' => 'Use simulated settings tests or real system hotkeys. Native bindings are saved independently and restored when this Debug demo starts again. Actions toggle demo state only; no translation service is started.',
+			'web.shortcutMode' => 'Test mode',
+			'web.shortcutSimulated' => 'Simulated · no system registration',
+			'web.shortcutNative' => 'Native · global hotkeys',
+			'web.shortcutConnect' => 'Connect native backend',
+			'web.shortcutAction' => 'Demo action',
+			'web.shortcutInterpretation' => 'Toggle demo interpretation',
+			'web.shortcutSubtitle' => 'Toggle demo subtitles',
+			'web.shortcutKey' => 'Function key',
+			'web.shortcutRecord' => 'Record shortcut',
+			'web.shortcutRecordHint' => 'Click Record, then press Ctrl/Alt + F-key; Esc cancels',
+			'web.shortcutCheck' => 'Check conflicts',
+			'web.shortcutSave' => 'Save / update selected action',
+			'web.shortcutEnable' => 'Enable / disable selected action',
+			'web.shortcutDelete' => 'Delete selected binding',
+			'web.shortcutRetry' => 'Retry registration',
+			'web.shortcutRefresh' => 'Read bindings / results',
+			'web.shortcutSimulationTests' => 'Simulated failure and restore tests',
+			'web.shortcutSimulationHint' => 'Simulation is isolated from system hotkeys and native settings. Restore recreates a service from an in-memory snapshot; refreshing this page clears simulated settings.',
+			'web.shortcutFailure' => 'Next simulated save failure',
+			'web.shortcutFailureOccupied' => 'System combination unavailable',
+			'web.shortcutFailureStore' => 'Settings write failed',
+			'web.shortcutInject' => 'Inject failure',
+			'web.shortcutRestore' => 'Simulate service restart',
+			'web.shortcutSimFire' => 'Simulate selected action',
+			'web.shortcutVerify' => 'Run isolated simulated suite',
+			'web.shortcutNativeTests' => 'Native tests: focus, background and persistence',
+			'web.shortcutNativeStep1' => 'Choose Native mode and save a binding. Assign the same key to the other action to check the conflict message. A disabled binding keeps its key reservation; delete or change it to release that reservation.',
+			'web.shortcutNativeStep2' => 'Press the saved key with the WebView focused, then while another app is focused, then minimized or hidden to the tray. Each accepted action must update the native counter without restoring the window.',
+			'web.shortcutNativeStep3' => 'Refresh this page, then exit and restart the Debug app. Open the built-in demo and press the saved key without saving again.',
+			'web.shortcutNativeStep4' => 'Read results after 1, 5 and 30 minutes in the background. Compare fired/complete records and focus state. Disabled/deleted bindings must stop responding; delete test bindings when finished.',
+			'web.shortcutBindings' => 'Bindings and native execution history',
+			'web.shortcutResults' => 'Test result',
+			'web.shortcutEvents' => 'Web action counters and events',
+			'web.shortcutNativeHint' => 'Real system registration in the Debug main window. Saved bindings stay active in simulation mode too; disable or delete them explicitly to release them.',
+			'web.shortcutConflict' => 'This combination is already configured for another action. View saved bindings and change or delete the existing binding; this change was not saved.',
+			'web.shortcutOccupied' => 'System registration failed: the combination may be reserved or used by another app. Choose another key or retry after releasing it. Existing settings are retained.',
+			'web.shortcutSaveFailed' => 'Settings could not be saved. The previous binding is retained; inspect the results for cleanup errors.',
+			'web.shortcutRevision' => 'Settings changed. Read the latest bindings and save again.',
+			'web.shortcutInvalidKey' => 'Use Ctrl and/or Alt with F1–F24, excluding F12. Win/Meta and modifier-only bindings are unsupported.',
+			'web.shortcutNotReady' => 'The web page is not ready. Reconnect after it finishes loading.',
+			'web.shortcutPrecheck' => 'No configured conflict found. System availability is checked only when saving.',
+			'web.shortcutSaved' => 'Native binding saved. Check registration and delivery status below.',
+			'web.shortcutSimSaved' => 'Simulated binding saved; no system registration was made.',
+			'web.shortcutSelectSaved' => 'Save the selected demo action first.',
+			'web.shortcutNativeUnavailable' => 'Native tests require the built-in assets demo in the Debug main window. Simulation remains available; read backend results if initialization failed.',
+			'web.webShortcutHeading' => 'Web-driven shortcuts · Debug',
+			'web.webShortcutDescription' => 'The Web sends the complete configuration on startup and after edits. The app binds keys and returns the matching action. Input focus pauses registration.',
+			'web.webShortcutConfig' => 'Configuration (enabled, bindings)',
+			'web.webShortcutApply' => 'Apply configuration',
+			'web.webShortcutPause' => 'Pause / resume',
+			'web.webShortcutHint' => 'Initially disabled. Set enabled to true and apply to test F20; action names and keys are editable. Changes replace all bindings for this page.',
+			'web.webShortcutEvents' => 'Actions received from the app',
+			'web.webShortcutLegacy' => 'The section below exercises the separate persistent shortcut API.',
 			'native.showMain' => '기본 창 표시',
 			'native.exit' => '앱 종료',
 			'native.secondaryTitle' => '동시통역 · 보조 창',
@@ -423,6 +558,21 @@ extension on TranslationsKo {
 			'microphonePermission.close' => '닫기',
 			'microphonePermission.openSettings' => '마이크 설정',
 			'microphonePermission.allow' => '허용',
+			'shortcuts.conflict' => '이미 할당된 키입니다. 기존 설정을 변경하거나 삭제하세요.',
+			'shortcuts.unavailable' => '시스템에 등록할 수 없습니다. 다른 키를 선택하거나 다시 시도하세요.',
+			'shortcuts.unsupportedKey' => 'Control 또는 Alt와 F1–F24를 사용하세요(F12 제외).',
+			'shortcuts.unsupportedScope' => '지원하지 않는 단축키 범위입니다.',
+			'shortcuts.revision' => '다른 창에서 설정이 변경되었습니다. 새로 고치세요.',
+			'shortcuts.persistence' => '저장하지 못했습니다. 이전 설정은 유지됩니다.',
+			'shortcuts.forbidden' => '이 페이지에는 관리 권한이 없습니다.',
+			'shortcuts.stale' => '페이지가 변경되었습니다. 다시 연결하세요.',
+			'shortcuts.notReady' => '웹 페이지가 준비되지 않았습니다.',
+			'shortcuts.actionMissing' => '앱에서 허용하지 않은 동작입니다.',
+			'shortcuts.backend' => '단축키 서비스를 사용할 수 없습니다.',
+			'shortcuts.invalid' => '잘못된 단축키 요청입니다.',
+			'shortcuts.timeout' => '시간이 초과되었습니다. 재시도 전에 저장된 설정을 확인하세요.',
+			'shortcuts.closed' => '단축키 연결이 닫혔습니다.',
+			'shortcuts.cleanup' => '등록 정리에 실패했습니다. 설정 변경 전에 다시 시도하세요.',
 			_ => null,
 		};
 	}

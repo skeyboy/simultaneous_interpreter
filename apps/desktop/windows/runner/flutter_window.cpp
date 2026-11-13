@@ -37,6 +37,7 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   ConfigureWindowChannel();
+  ConfigureShortcutChannel();
   if (root_ == this && !tray_) {
     tray_ = std::make_unique<TrayIcon>([this]() { RestoreFromTray(); }, [this]() {
       if (GetHandle()) ::PostMessageW(GetHandle(), TrayIcon::kExit, 0, 0);
@@ -88,6 +89,8 @@ void FlutterWindow::OnDestroy() {
   if (root_->log_window_ == this) root_->log_window_ = nullptr;
   if (closing_) tray_.reset();
   children_.clear();
+  web_shortcuts_.reset();
+  shortcut_channel_ = nullptr;
   window_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -102,6 +105,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
   // Own both title-bar/Alt+F4 and posted close paths before engine delegates.
+  if (message == WebShortcutHook::kFired) {
+    flutter::EncodableMap event;
+    if (!closing_ && web_shortcuts_ && shortcut_channel_ && web_shortcuts_->Event(wparam, lparam, event)) {
+      shortcut_channel_->InvokeMethod("page.fired", std::make_unique<flutter::EncodableValue>(event));
+    }
+    return 0;
+  }
+  if (message == WM_HOTKEY && wparam >= 0x6000 && wparam < 0x6080) return 0;
   if (message == WM_CLOSE ||
       (message == WM_SYSCOMMAND && (wparam & 0xfff0) == SC_CLOSE)) {
     if (!closing_) {

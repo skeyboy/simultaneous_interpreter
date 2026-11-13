@@ -13,6 +13,7 @@
 #include "win32_window.h"
 #include "tray_icon.h"
 #include "window_presentation.h"
+#include "web_shortcut_hook.h"
 
 // Native window hosting an independent Flutter engine and document session.
 class FlutterWindow : public Win32Window {
@@ -54,6 +55,10 @@ class FlutterWindow : public Win32Window {
   std::vector<std::unique_ptr<FlutterWindow>> children_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
   void ConfigureWindowChannel();
+  void ConfigureShortcutChannel();
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> shortcut_channel_;
+  std::string shortcut_profile_;
+  std::unique_ptr<WebShortcutHook> web_shortcuts_;
   flutter::EncodableValue WindowState();
   // The project to run.
   flutter::DartProject project_;

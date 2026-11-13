@@ -1,0 +1,19 @@
+name: interpreter_shortcuts
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: ^3.13.0
+resolution: workspace
+dependencies:
+  flutter:
+    sdk: flutter
+  hotkey_manager: 0.3.0
+  interpreter_web_bridge: any
+  interpreter_webview: any
+  interpreter_logging: any
+  interpreter_localization: any
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  build_runner: ^2.15.1
+  interpreter_web_bridge_generator: any

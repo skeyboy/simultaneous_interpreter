@@ -13,6 +13,7 @@ Future<void> main() async {
   for (final package in [
     'modules/localization',
     'modules/interpretation',
+    'modules/shortcuts',
     'apps/desktop',
   ]) {
     final process = await Process.start(

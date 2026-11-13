@@ -6,15 +6,94 @@
   <title data-i18n="pageTitle">Simultaneous Interpreter · Bridge demo</title>
   <link rel="stylesheet" href="style.css">
   <script src="bridge.js" defer></script>
+  <script src="shortcuts.js" defer></script>
   <script src="locales.g.js" defer></script>
   <script src="i18n.js" defer></script>
   <script src="window_demo.js" defer></script>
   <script src="microphone_demo.js" defer></script>
+  <script src="shortcut_demo.js" defer></script>
+  <script src="web_shortcut_demo.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body><main>
   <h1 data-i18n="heading">Flutter ↔ Web bridge demo</h1>
   <p id="bridge-status" role="status" data-i18n="bridgeWaiting">Waiting for the bridge…</p>
+  <section id="web-shortcut-demo" hidden>
+    <h2 data-i18n="webShortcutHeading">Web-driven shortcuts · Debug</h2>
+    <p data-i18n="webShortcutDescription">The Web sends the complete configuration on startup and after edits. The app binds keys and returns the matching action. Input focus pauses registration.</p>
+    <label><span data-i18n="webShortcutConfig">Configuration (enabled, bindings)</span>
+      <textarea id="web-shortcut-config" rows="12" style="width:100%;box-sizing:border-box" spellcheck="false"></textarea>
+    </label>
+    <button id="web-shortcut-apply" data-i18n="webShortcutApply">Apply configuration</button>
+    <button id="web-shortcut-pause" data-i18n="webShortcutPause">Pause / resume</button>
+    <p data-i18n="webShortcutHint">Initially disabled. Set enabled to true and apply to test F20; action names and keys are editable. Changes replace all bindings for this page.</p>
+    <pre id="web-shortcut-output" aria-live="polite"></pre>
+    <p data-i18n="webShortcutEvents">Actions received from the app</p>
+    <pre id="web-shortcut-events" aria-live="polite">[]</pre>
+  </section>
+  <section id="shortcut-demo" hidden>
+    <p data-i18n="webShortcutLegacy">The section below exercises the separate persistent shortcut API.</p>
+    <h2 data-i18n="shortcutHeading">Shortcut settings · Debug</h2>
+    <p data-i18n="shortcutDescription">Choose simulated settings tests or real system hotkeys. Native bindings are saved independently and restored next time this Debug demo starts.</p>
+    <label><span data-i18n="shortcutMode">Test mode</span>
+      <select id="shortcut-mode">
+        <option value="simulated" data-i18n="shortcutSimulated">Simulated · no system registration</option>
+        <option id="shortcut-native-option" value="native" disabled data-i18n="shortcutNative">Native · global hotkeys</option>
+      </select>
+    </label>
+    <button id="shortcut-connect" data-i18n="shortcutConnect">Connect native backend</button>
+    <p id="shortcut-status" role="status" aria-live="polite"></p>
+    <div class="shortcut-controls">
+      <label><span data-i18n="shortcutAction">Demo action</span><select id="shortcut-action">
+        <option value="0" data-i18n="shortcutInterpretation">Toggle demo interpretation</option>
+        <option value="1" data-i18n="shortcutSubtitle">Toggle demo subtitles</option>
+      </select></label>
+      <label><span data-i18n="shortcutKey">Function key</span><select id="shortcut-code">
+        <option>F1</option><option>F2</option><option>F3</option><option>F4</option><option>F5</option><option>F6</option>
+        <option>F7</option><option>F8</option><option selected>F9</option><option>F10</option><option>F11</option>
+        <option>F13</option><option>F14</option><option>F15</option><option>F16</option><option>F17</option>
+        <option>F18</option><option>F19</option><option>F20</option><option>F21</option><option>F22</option><option>F23</option><option>F24</option>
+      </select></label>
+      <label><input id="shortcut-control" type="checkbox" checked>Ctrl</label>
+      <label><input id="shortcut-alt" type="checkbox">Alt</label>
+      <label><input id="shortcut-shift" type="checkbox" checked>Shift</label>
+      <button id="shortcut-record" data-i18n="shortcutRecord">Record shortcut</button>
+      <input id="shortcut-record-input" readonly data-i18n-placeholder="shortcutRecordHint" aria-label="Shortcut recorder">
+    </div>
+    <div>
+      <button id="shortcut-check" data-i18n="shortcutCheck">Check conflicts</button>
+      <button id="shortcut-save" data-i18n="shortcutSave">Save / update selected action</button>
+      <button id="shortcut-enable" data-i18n="shortcutEnable">Enable / disable selected action</button>
+      <button id="shortcut-delete" data-i18n="shortcutDelete">Delete selected binding</button>
+      <button id="shortcut-retry" data-i18n="shortcutRetry">Retry registration</button>
+      <button id="shortcut-refresh" data-i18n="shortcutRefresh">Read saved bindings / results</button>
+    </div>
+    <details>
+      <summary data-i18n="shortcutSimulationTests">Simulated failure and restore tests</summary>
+      <p data-i18n="shortcutSimulationHint">Simulation is isolated from system hotkeys and native settings. Its restore test recreates a service from an in-memory snapshot.</p>
+      <label><span data-i18n="shortcutFailure">Next simulated save failure</span><select id="shortcut-failure">
+        <option value="HOTKEY_UNAVAILABLE" data-i18n="shortcutFailureOccupied">System combination unavailable</option>
+        <option value="PERSISTENCE_FAILED" data-i18n="shortcutFailureStore">Settings write failed</option>
+      </select></label>
+      <button id="shortcut-fault" data-i18n="shortcutInject">Inject failure</button>
+      <button id="shortcut-restore" data-i18n="shortcutRestore">Simulate service restart</button>
+      <button id="shortcut-simulate-fire" data-i18n="shortcutSimFire">Simulate selected action</button>
+      <button id="shortcut-verify" data-i18n="shortcutVerify">Run isolated simulated suite</button>
+    </details>
+    <details open>
+      <summary data-i18n="shortcutNativeTests">Native tests: focus, background and persistence</summary>
+      <ol>
+        <li data-i18n="shortcutNativeStep1">Choose Native mode and save a binding. Assign the same key to the other action to check the conflict message.</li>
+        <li data-i18n="shortcutNativeStep2">Press the saved key with the WebView focused, then while another app is focused, then minimized or hidden to the tray. Each action must update the native counter without restoring the window.</li>
+        <li data-i18n="shortcutNativeStep3">Refresh this page, then exit and restart the Debug app. Open the built-in demo and press the saved key without saving again.</li>
+        <li data-i18n="shortcutNativeStep4">Read results after 1, 5 and 30 minutes in the background. Compare fired/complete records and focus state. Disabled/deleted bindings must stop responding; delete test bindings when finished.</li>
+      </ol>
+    </details>
+    <h3 data-i18n="shortcutBindings">Bindings and native execution history</h3>
+    <pre id="shortcut-bindings" aria-live="polite"></pre>
+    <h3 data-i18n="shortcutResults">Test result</h3><pre id="shortcut-output" aria-live="polite"></pre>
+    <h3 data-i18n="shortcutEvents">Web action counters and events</h3><pre id="shortcut-events" aria-live="polite"></pre>
+  </section>
   <section id="microphone-demo">
     <h2 data-i18n="microphoneHeading">Microphone hardware check</h2>
     <p><span data-i18n="microphoneDescription">Checks microphone tracks and input levels locally. Audio is never saved, uploaded or played. Speak to see the level; manual checks stop automatically after 30 seconds.</span></p>

@@ -3,6 +3,9 @@ import 'package:interpreter_core/interpreter_core.dart';
 import 'package:interpreter_interpretation/interpreter_interpretation.dart';
 import 'package:interpreter_logging/logging.dart';
 import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
+import 'package:interpreter_shortcuts/interpreter_shortcuts.dart';
+
+import '../platform/windows/native_shortcut_transport.dart';
 
 part 'demo_bridge.g.dart';
 
@@ -81,14 +84,35 @@ BridgeRegistry createDemoRegistry({
     ),
   );
   if (const bool.fromEnvironment('WINDOW_SMOKE_TEST')) {
-    DemoSmokeModuleBindings(
-      demoSmokeApi: DemoSmokeApi(),
-    ).registerInto(registry);
+    DemoSmokeModuleBindings(demoSmokeApi: DemoSmokeApi())
+        .registerInto(registry);
+  }
+  ShortcutBridgeModuleBindings(
+    shortcutBridgeApi: ShortcutBridgeApi(NativeShortcutTransport.instance.call),
+  ).registerInto(registry);
+  registerWebShortcutHandler(
+    registry,
+    NativeShortcutTransport.instance.applyWebConfiguration,
+  );
+  if (kDebugMode && const bool.fromEnvironment('WEB_SHORTCUT_SMOKE_TEST')) {
+    registry.registerRawCallback('webShortcutSmoke', (arguments) {
+      if (arguments.length == 1 && arguments.single == 'state') {
+        return WindowsWebShortcutBackend.channel.invokeMethod<Object?>(
+          'debug.page.state',
+        );
+      }
+      if (arguments.length != 1 || arguments.single is! List) {
+        throw const FormatException('Expected test keys');
+      }
+      return WindowsWebShortcutBackend.channel.invokeMethod<void>(
+        'debug.page.keys',
+        arguments.single,
+      );
+    });
   }
   if (const bool.fromEnvironment('WINDOW_LIFECYCLE_SMOKE_TEST')) {
-    DemoLifecycleModuleBindings(
-      demoLifecycleApi: DemoLifecycleApi(logs),
-    ).registerInto(registry);
+    DemoLifecycleModuleBindings(demoLifecycleApi: DemoLifecycleApi(logs))
+        .registerInto(registry);
   }
   return registry;
 }

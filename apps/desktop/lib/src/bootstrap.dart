@@ -1,17 +1,25 @@
 import 'dev/log_smoke_test.dart';
+import 'platform/windows/native_shortcut_transport.dart';
 import 'dev/window_lifecycle_smoke_test.dart';
+
 import 'dart:ui';
+
 import 'package:interpreter_logging/interpreter_logging.dart';
+
 import 'platform/windows/native_log_transport.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:interpreter_core/interpreter_core.dart';
 import 'package:interpreter_interpretation/interpreter_interpretation.dart';
 import 'package:interpreter_localization/interpreter_localization.dart';
+
 import 'desktop_runtime.dart';
 import 'startup_page.dart';
+
 import 'package:flutter/foundation.dart';
+
 import '../di.dart';
 import 'app.dart';
 import 'close_confirmation.dart';
@@ -49,6 +57,7 @@ Future<void> bootstrap([List<String> arguments = const []]) async {
   NativeDesktopWindows.installExitHandler(() async {
     closeConfirmation.finish('cancel');
     logger.info('Window preparing to exit', source: 'lifecycle');
+    await NativeShortcutTransport.instance.close();
     await logger.flush();
     // Unmount WebViews while their engines/texture registrars are still alive.
     runApp(const SizedBox.shrink());
@@ -57,6 +66,7 @@ Future<void> bootstrap([List<String> arguments = const []]) async {
   }, confirmClose: closeConfirmation.request);
   final windows = getIt<DesktopWindows>();
   final context = await windows.getContext();
+  await NativeShortcutTransport.instance.initialize(context['isMain'] == true);
   String? startupUrl;
   Object? startupError;
   if (context['role'] != 'logs' && !kDebugMode) {

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -152,6 +153,7 @@ void main() {
         ..registerCallback('echoBridge', (params) => params);
       addTearDown(registry.dispose);
       WebBridgeSession? session;
+      WebBridgeSession? documentSession;
       final delivered = <WebBridgeSession?>[];
       await tester.pumpWidget(
         TranslationProvider(
@@ -163,6 +165,7 @@ void main() {
                 session = value;
                 delivered.add(value);
               },
+              onDocumentSessionChanged: (value) => documentSession = value,
             ),
           ),
         ),
@@ -386,6 +389,12 @@ void main() {
       urlReads = 0;
       const page = {'url': 'http://127.0.0.1/index.html'};
       await event('onLoadStart', page);
+      expect(session, isNull);
+      expect(documentSession, isNotNull);
+      final earlyDocument = documentSession!;
+      await earlyDocument.sendToJs(key: 'before-load-stop');
+      expect(scripts.single, contains('before-load-stop'));
+      scripts.clear();
       await tester.runAsync(() => AppLocale.ja.build());
       recordingSettings = '{"setlocale":"ja-JP"}';
       await event('onLoadStop', page);
@@ -393,6 +402,7 @@ void main() {
       expect(LocaleSettings.currentLocale, AppLocale.ja);
       // A stale storage read must not change the language after navigation.
       await event('onLoadStart', page);
+      await expectLater(earlyDocument.sendToJs(key: 'stale'), throwsStateError);
       pendingSettings = Completer<Object?>();
       final staleLanguage = event('onLoadStop', page, pump: false);
       await tester.pump();
@@ -460,6 +470,7 @@ void main() {
       });
       expect(session, null);
       expect(find.text('load failed'), findsOneWidget);
+      expect(documentSession, isNull);
       await expectLater(
         old.sendToJs(key: 'stale', data: null),
         throwsStateError,

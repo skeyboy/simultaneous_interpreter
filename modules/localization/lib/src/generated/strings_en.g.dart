@@ -71,6 +71,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$web$en web = Translations$web$en.internal(_root);
 	late final Translations$native$en native = Translations$native$en.internal(_root);
 	late final Translations$microphonePermission$en microphonePermission = Translations$microphonePermission$en.internal(_root);
+	late final Translations$shortcuts$en shortcuts = Translations$shortcuts$en.internal(_root);
 }
 
 // Path: closeConfirmation
@@ -506,6 +507,171 @@ class Translations$web$en {
 
 	/// en: 'Page hidden'
 	String get pageHidden => 'Page hidden';
+
+	/// en: 'Shortcut settings · Debug'
+	String get shortcutHeading => 'Shortcut settings · Debug';
+
+	/// en: 'Use simulated settings tests or real system hotkeys. Native bindings are saved independently and restored when this Debug demo starts again. Actions toggle demo state only; no translation service is started.'
+	String get shortcutDescription => 'Use simulated settings tests or real system hotkeys. Native bindings are saved independently and restored when this Debug demo starts again. Actions toggle demo state only; no translation service is started.';
+
+	/// en: 'Test mode'
+	String get shortcutMode => 'Test mode';
+
+	/// en: 'Simulated · no system registration'
+	String get shortcutSimulated => 'Simulated · no system registration';
+
+	/// en: 'Native · global hotkeys'
+	String get shortcutNative => 'Native · global hotkeys';
+
+	/// en: 'Connect native backend'
+	String get shortcutConnect => 'Connect native backend';
+
+	/// en: 'Demo action'
+	String get shortcutAction => 'Demo action';
+
+	/// en: 'Toggle demo interpretation'
+	String get shortcutInterpretation => 'Toggle demo interpretation';
+
+	/// en: 'Toggle demo subtitles'
+	String get shortcutSubtitle => 'Toggle demo subtitles';
+
+	/// en: 'Function key'
+	String get shortcutKey => 'Function key';
+
+	/// en: 'Record shortcut'
+	String get shortcutRecord => 'Record shortcut';
+
+	/// en: 'Click Record, then press Ctrl/Alt + F-key; Esc cancels'
+	String get shortcutRecordHint => 'Click Record, then press Ctrl/Alt + F-key; Esc cancels';
+
+	/// en: 'Check conflicts'
+	String get shortcutCheck => 'Check conflicts';
+
+	/// en: 'Save / update selected action'
+	String get shortcutSave => 'Save / update selected action';
+
+	/// en: 'Enable / disable selected action'
+	String get shortcutEnable => 'Enable / disable selected action';
+
+	/// en: 'Delete selected binding'
+	String get shortcutDelete => 'Delete selected binding';
+
+	/// en: 'Retry registration'
+	String get shortcutRetry => 'Retry registration';
+
+	/// en: 'Read bindings / results'
+	String get shortcutRefresh => 'Read bindings / results';
+
+	/// en: 'Simulated failure and restore tests'
+	String get shortcutSimulationTests => 'Simulated failure and restore tests';
+
+	/// en: 'Simulation is isolated from system hotkeys and native settings. Restore recreates a service from an in-memory snapshot; refreshing this page clears simulated settings.'
+	String get shortcutSimulationHint => 'Simulation is isolated from system hotkeys and native settings. Restore recreates a service from an in-memory snapshot; refreshing this page clears simulated settings.';
+
+	/// en: 'Next simulated save failure'
+	String get shortcutFailure => 'Next simulated save failure';
+
+	/// en: 'System combination unavailable'
+	String get shortcutFailureOccupied => 'System combination unavailable';
+
+	/// en: 'Settings write failed'
+	String get shortcutFailureStore => 'Settings write failed';
+
+	/// en: 'Inject failure'
+	String get shortcutInject => 'Inject failure';
+
+	/// en: 'Simulate service restart'
+	String get shortcutRestore => 'Simulate service restart';
+
+	/// en: 'Simulate selected action'
+	String get shortcutSimFire => 'Simulate selected action';
+
+	/// en: 'Run isolated simulated suite'
+	String get shortcutVerify => 'Run isolated simulated suite';
+
+	/// en: 'Native tests: focus, background and persistence'
+	String get shortcutNativeTests => 'Native tests: focus, background and persistence';
+
+	/// en: 'Choose Native mode and save a binding. Assign the same key to the other action to check the conflict message. A disabled binding keeps its key reservation; delete or change it to release that reservation.'
+	String get shortcutNativeStep1 => 'Choose Native mode and save a binding. Assign the same key to the other action to check the conflict message. A disabled binding keeps its key reservation; delete or change it to release that reservation.';
+
+	/// en: 'Press the saved key with the WebView focused, then while another app is focused, then minimized or hidden to the tray. Each accepted action must update the native counter without restoring the window.'
+	String get shortcutNativeStep2 => 'Press the saved key with the WebView focused, then while another app is focused, then minimized or hidden to the tray. Each accepted action must update the native counter without restoring the window.';
+
+	/// en: 'Refresh this page, then exit and restart the Debug app. Open the built-in demo and press the saved key without saving again.'
+	String get shortcutNativeStep3 => 'Refresh this page, then exit and restart the Debug app. Open the built-in demo and press the saved key without saving again.';
+
+	/// en: 'Read results after 1, 5 and 30 minutes in the background. Compare fired/complete records and focus state. Disabled/deleted bindings must stop responding; delete test bindings when finished.'
+	String get shortcutNativeStep4 => 'Read results after 1, 5 and 30 minutes in the background. Compare fired/complete records and focus state. Disabled/deleted bindings must stop responding; delete test bindings when finished.';
+
+	/// en: 'Bindings and native execution history'
+	String get shortcutBindings => 'Bindings and native execution history';
+
+	/// en: 'Test result'
+	String get shortcutResults => 'Test result';
+
+	/// en: 'Web action counters and events'
+	String get shortcutEvents => 'Web action counters and events';
+
+	/// en: 'Real system registration in the Debug main window. Saved bindings stay active in simulation mode too; disable or delete them explicitly to release them.'
+	String get shortcutNativeHint => 'Real system registration in the Debug main window. Saved bindings stay active in simulation mode too; disable or delete them explicitly to release them.';
+
+	/// en: 'This combination is already configured for another action. View saved bindings and change or delete the existing binding; this change was not saved.'
+	String get shortcutConflict => 'This combination is already configured for another action. View saved bindings and change or delete the existing binding; this change was not saved.';
+
+	/// en: 'System registration failed: the combination may be reserved or used by another app. Choose another key or retry after releasing it. Existing settings are retained.'
+	String get shortcutOccupied => 'System registration failed: the combination may be reserved or used by another app. Choose another key or retry after releasing it. Existing settings are retained.';
+
+	/// en: 'Settings could not be saved. The previous binding is retained; inspect the results for cleanup errors.'
+	String get shortcutSaveFailed => 'Settings could not be saved. The previous binding is retained; inspect the results for cleanup errors.';
+
+	/// en: 'Settings changed. Read the latest bindings and save again.'
+	String get shortcutRevision => 'Settings changed. Read the latest bindings and save again.';
+
+	/// en: 'Use Ctrl and/or Alt with F1–F24, excluding F12. Win/Meta and modifier-only bindings are unsupported.'
+	String get shortcutInvalidKey => 'Use Ctrl and/or Alt with F1–F24, excluding F12. Win/Meta and modifier-only bindings are unsupported.';
+
+	/// en: 'The web page is not ready. Reconnect after it finishes loading.'
+	String get shortcutNotReady => 'The web page is not ready. Reconnect after it finishes loading.';
+
+	/// en: 'No configured conflict found. System availability is checked only when saving.'
+	String get shortcutPrecheck => 'No configured conflict found. System availability is checked only when saving.';
+
+	/// en: 'Native binding saved. Check registration and delivery status below.'
+	String get shortcutSaved => 'Native binding saved. Check registration and delivery status below.';
+
+	/// en: 'Simulated binding saved; no system registration was made.'
+	String get shortcutSimSaved => 'Simulated binding saved; no system registration was made.';
+
+	/// en: 'Save the selected demo action first.'
+	String get shortcutSelectSaved => 'Save the selected demo action first.';
+
+	/// en: 'Native tests require the built-in assets demo in the Debug main window. Simulation remains available; read backend results if initialization failed.'
+	String get shortcutNativeUnavailable => 'Native tests require the built-in assets demo in the Debug main window. Simulation remains available; read backend results if initialization failed.';
+
+	/// en: 'Web-driven shortcuts · Debug'
+	String get webShortcutHeading => 'Web-driven shortcuts · Debug';
+
+	/// en: 'The Web sends the complete configuration on startup and after edits. The app binds keys and returns the matching action. Input focus pauses registration.'
+	String get webShortcutDescription => 'The Web sends the complete configuration on startup and after edits. The app binds keys and returns the matching action. Input focus pauses registration.';
+
+	/// en: 'Configuration (enabled, bindings)'
+	String get webShortcutConfig => 'Configuration (enabled, bindings)';
+
+	/// en: 'Apply configuration'
+	String get webShortcutApply => 'Apply configuration';
+
+	/// en: 'Pause / resume'
+	String get webShortcutPause => 'Pause / resume';
+
+	/// en: 'Initially disabled. Set enabled to true and apply to test F20; action names and keys are editable. Changes replace all bindings for this page.'
+	String get webShortcutHint => 'Initially disabled. Set enabled to true and apply to test F20; action names and keys are editable. Changes replace all bindings for this page.';
+
+	/// en: 'Actions received from the app'
+	String get webShortcutEvents => 'Actions received from the app';
+
+	/// en: 'The section below exercises the separate persistent shortcut API.'
+	String get webShortcutLegacy => 'The section below exercises the separate persistent shortcut API.';
 }
 
 // Path: native
@@ -563,6 +729,60 @@ class Translations$microphonePermission$en {
 
 	/// en: 'Allow'
 	String get allow => 'Allow';
+}
+
+// Path: shortcuts
+class Translations$shortcuts$en {
+	Translations$shortcuts$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'This combination is already assigned. Change or remove the existing binding.'
+	String get conflict => 'This combination is already assigned. Change or remove the existing binding.';
+
+	/// en: 'The system could not register this combination. Choose another key or retry.'
+	String get unavailable => 'The system could not register this combination. Choose another key or retry.';
+
+	/// en: 'Use Control or Alt with F1–F24, excluding F12.'
+	String get unsupportedKey => 'Use Control or Alt with F1–F24, excluding F12.';
+
+	/// en: 'This shortcut scope is not supported.'
+	String get unsupportedScope => 'This shortcut scope is not supported.';
+
+	/// en: 'Settings changed in another window. Refresh and save again.'
+	String get revision => 'Settings changed in another window. Refresh and save again.';
+
+	/// en: 'Settings could not be saved. Previous settings are retained.'
+	String get persistence => 'Settings could not be saved. Previous settings are retained.';
+
+	/// en: 'This page is not authorized to manage these shortcuts.'
+	String get forbidden => 'This page is not authorized to manage these shortcuts.';
+
+	/// en: 'The page changed. Connect again.'
+	String get stale => 'The page changed. Connect again.';
+
+	/// en: 'The web page is not ready.'
+	String get notReady => 'The web page is not ready.';
+
+	/// en: 'The action is not approved by the application.'
+	String get actionMissing => 'The action is not approved by the application.';
+
+	/// en: 'The shortcut service is unavailable.'
+	String get backend => 'The shortcut service is unavailable.';
+
+	/// en: 'Invalid shortcut request.'
+	String get invalid => 'Invalid shortcut request.';
+
+	/// en: 'Shortcut operation timed out. Check the saved settings before retrying.'
+	String get timeout => 'Shortcut operation timed out. Check the saved settings before retrying.';
+
+	/// en: 'The shortcut connection closed.'
+	String get closed => 'The shortcut connection closed.';
+
+	/// en: 'Registration cleanup failed. Retry before changing settings.'
+	String get cleanup => 'Registration cleanup failed. Retry before changing settings.';
 }
 
 /// The flat map containing all translations for locale <en>.
@@ -707,6 +927,61 @@ extension on Translations {
 			'web.deviceUnreadable' => 'Cannot read device. Check its driver or whether another app is using it.',
 			'web.microphoneFailed' => 'Check failed',
 			'web.pageHidden' => 'Page hidden',
+			'web.shortcutHeading' => 'Shortcut settings · Debug',
+			'web.shortcutDescription' => 'Use simulated settings tests or real system hotkeys. Native bindings are saved independently and restored when this Debug demo starts again. Actions toggle demo state only; no translation service is started.',
+			'web.shortcutMode' => 'Test mode',
+			'web.shortcutSimulated' => 'Simulated · no system registration',
+			'web.shortcutNative' => 'Native · global hotkeys',
+			'web.shortcutConnect' => 'Connect native backend',
+			'web.shortcutAction' => 'Demo action',
+			'web.shortcutInterpretation' => 'Toggle demo interpretation',
+			'web.shortcutSubtitle' => 'Toggle demo subtitles',
+			'web.shortcutKey' => 'Function key',
+			'web.shortcutRecord' => 'Record shortcut',
+			'web.shortcutRecordHint' => 'Click Record, then press Ctrl/Alt + F-key; Esc cancels',
+			'web.shortcutCheck' => 'Check conflicts',
+			'web.shortcutSave' => 'Save / update selected action',
+			'web.shortcutEnable' => 'Enable / disable selected action',
+			'web.shortcutDelete' => 'Delete selected binding',
+			'web.shortcutRetry' => 'Retry registration',
+			'web.shortcutRefresh' => 'Read bindings / results',
+			'web.shortcutSimulationTests' => 'Simulated failure and restore tests',
+			'web.shortcutSimulationHint' => 'Simulation is isolated from system hotkeys and native settings. Restore recreates a service from an in-memory snapshot; refreshing this page clears simulated settings.',
+			'web.shortcutFailure' => 'Next simulated save failure',
+			'web.shortcutFailureOccupied' => 'System combination unavailable',
+			'web.shortcutFailureStore' => 'Settings write failed',
+			'web.shortcutInject' => 'Inject failure',
+			'web.shortcutRestore' => 'Simulate service restart',
+			'web.shortcutSimFire' => 'Simulate selected action',
+			'web.shortcutVerify' => 'Run isolated simulated suite',
+			'web.shortcutNativeTests' => 'Native tests: focus, background and persistence',
+			'web.shortcutNativeStep1' => 'Choose Native mode and save a binding. Assign the same key to the other action to check the conflict message. A disabled binding keeps its key reservation; delete or change it to release that reservation.',
+			'web.shortcutNativeStep2' => 'Press the saved key with the WebView focused, then while another app is focused, then minimized or hidden to the tray. Each accepted action must update the native counter without restoring the window.',
+			'web.shortcutNativeStep3' => 'Refresh this page, then exit and restart the Debug app. Open the built-in demo and press the saved key without saving again.',
+			'web.shortcutNativeStep4' => 'Read results after 1, 5 and 30 minutes in the background. Compare fired/complete records and focus state. Disabled/deleted bindings must stop responding; delete test bindings when finished.',
+			'web.shortcutBindings' => 'Bindings and native execution history',
+			'web.shortcutResults' => 'Test result',
+			'web.shortcutEvents' => 'Web action counters and events',
+			'web.shortcutNativeHint' => 'Real system registration in the Debug main window. Saved bindings stay active in simulation mode too; disable or delete them explicitly to release them.',
+			'web.shortcutConflict' => 'This combination is already configured for another action. View saved bindings and change or delete the existing binding; this change was not saved.',
+			'web.shortcutOccupied' => 'System registration failed: the combination may be reserved or used by another app. Choose another key or retry after releasing it. Existing settings are retained.',
+			'web.shortcutSaveFailed' => 'Settings could not be saved. The previous binding is retained; inspect the results for cleanup errors.',
+			'web.shortcutRevision' => 'Settings changed. Read the latest bindings and save again.',
+			'web.shortcutInvalidKey' => 'Use Ctrl and/or Alt with F1–F24, excluding F12. Win/Meta and modifier-only bindings are unsupported.',
+			'web.shortcutNotReady' => 'The web page is not ready. Reconnect after it finishes loading.',
+			'web.shortcutPrecheck' => 'No configured conflict found. System availability is checked only when saving.',
+			'web.shortcutSaved' => 'Native binding saved. Check registration and delivery status below.',
+			'web.shortcutSimSaved' => 'Simulated binding saved; no system registration was made.',
+			'web.shortcutSelectSaved' => 'Save the selected demo action first.',
+			'web.shortcutNativeUnavailable' => 'Native tests require the built-in assets demo in the Debug main window. Simulation remains available; read backend results if initialization failed.',
+			'web.webShortcutHeading' => 'Web-driven shortcuts · Debug',
+			'web.webShortcutDescription' => 'The Web sends the complete configuration on startup and after edits. The app binds keys and returns the matching action. Input focus pauses registration.',
+			'web.webShortcutConfig' => 'Configuration (enabled, bindings)',
+			'web.webShortcutApply' => 'Apply configuration',
+			'web.webShortcutPause' => 'Pause / resume',
+			'web.webShortcutHint' => 'Initially disabled. Set enabled to true and apply to test F20; action names and keys are editable. Changes replace all bindings for this page.',
+			'web.webShortcutEvents' => 'Actions received from the app',
+			'web.webShortcutLegacy' => 'The section below exercises the separate persistent shortcut API.',
 			'native.showMain' => 'Show main window',
 			'native.exit' => 'Exit app',
 			'native.secondaryTitle' => 'Simultaneous Interpreter · Secondary window',
@@ -720,6 +995,21 @@ extension on Translations {
 			'microphonePermission.close' => 'Close',
 			'microphonePermission.openSettings' => 'Microphone settings',
 			'microphonePermission.allow' => 'Allow',
+			'shortcuts.conflict' => 'This combination is already assigned. Change or remove the existing binding.',
+			'shortcuts.unavailable' => 'The system could not register this combination. Choose another key or retry.',
+			'shortcuts.unsupportedKey' => 'Use Control or Alt with F1–F24, excluding F12.',
+			'shortcuts.unsupportedScope' => 'This shortcut scope is not supported.',
+			'shortcuts.revision' => 'Settings changed in another window. Refresh and save again.',
+			'shortcuts.persistence' => 'Settings could not be saved. Previous settings are retained.',
+			'shortcuts.forbidden' => 'This page is not authorized to manage these shortcuts.',
+			'shortcuts.stale' => 'The page changed. Connect again.',
+			'shortcuts.notReady' => 'The web page is not ready.',
+			'shortcuts.actionMissing' => 'The action is not approved by the application.',
+			'shortcuts.backend' => 'The shortcut service is unavailable.',
+			'shortcuts.invalid' => 'Invalid shortcut request.',
+			'shortcuts.timeout' => 'Shortcut operation timed out. Check the saved settings before retrying.',
+			'shortcuts.closed' => 'The shortcut connection closed.',
+			'shortcuts.cleanup' => 'Registration cleanup failed. Retry before changing settings.',
 			_ => null,
 		};
 	}

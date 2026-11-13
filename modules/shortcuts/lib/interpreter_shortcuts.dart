@@ -1,0 +1,11 @@
+export 'src/domain/shortcut_binding.dart';
+export 'src/application/shortcut_coordinator.dart';
+export 'src/application/shortcut_request_router.dart';
+export 'src/infrastructure/hotkey_manager_backend.dart';
+export 'src/infrastructure/file_shortcut_store.dart';
+export 'src/presentation/shortcut_bridge.dart';
+export 'src/presentation/shortcut_messages.dart';
+export 'src/domain/web_shortcut_configuration.dart';
+export 'src/application/web_shortcut_coordinator.dart';
+export 'src/infrastructure/windows_web_shortcut_backend.dart';
+export 'src/presentation/web_shortcut_bridge.dart';

@@ -251,3 +251,29 @@ normal 默认允许缩放；从 floating 返回时，width/height 缺省使用�
 AssetWebView 的 initialUserScripts 新增 windows-flutter-env，仅 Platform.isWindows 时设置 window.__IS_WINDOWS_FLUTTER__ 和 window.IS_WINDOWS_FLUTTER 为 true，AT_DOCUMENT_START 注入，独立于窗口拖动脚本；本地资源与 URL 网页均使用。沿用插件的新文档注入机制支持刷新/导航。
 
 独立目录 C:\si-web-env-1112 验证：相关2个Dart文件静态分析无问题；webview_session_test 与 demo_bridge_test 共4项通过。测试检查实际发送给Windows插件的创建参数包含环境脚本、injectionTime=0、两个布尔赋值，且没有启用拖动回调也照常注入；原有导航失效、刷新和桥接行为回归通过。本次未重新编译或替换安装版应用。
+
+
+## 2026-11-13 快捷键模块
+
+本地构建目录 C:/si-shortcuts-module，Windows ARM64，Flutter 3.47.8 / Dart 3.13.7。已通过全仓 tool/check.dart、静态分析、独立快捷键模块 13 项测试（含配置域隔离、回滚、文件恢复及 9 种语言错误提示），以及通用 JS SDK 与 Debug 模拟测试。Windows ARM64 Debug / Release 均已构建成功。最终新增权限路由测试和 SDK 测试分别复核通过。x64 构建、真实系统键盘、跨窗口运行及 1/5/30 分钟后台实机验收尚未执行，不以模拟事件代替。
+
+## 2026-11-13 Web 配置驱动快捷键对接
+
+本次在当前 shortcuts 模块中新增完整配置入口、原生组合键后端和 JS action 回传，业务实现见 [对接文档](interpreter-b-shortcuts-web-flutter-analysis.md)。验证基于独立本地目录 C:/si-web-shortcuts-20261113，Flutter 3.47.8 / Dart 3.13.7，Windows ARM64。
+
+- dart run tool/check.dart 全部通过，包含全仓静态分析、桥接/生成器/服务器/业务模块回归、桌面 Widget 测试、Demo/SDK/多语言及 JS 语法检查。
+- shortcuts 模块18项通过，新增5项 Web 配置与生命周期测试；桌面29项通过，包括 onLoadStop 前文档 sender 和旧文档失效。
+- 使用 VS 2022 ARM64 编译 tool/web_shortcut_matcher_test.cpp 并执行通过，覆盖单键释放、双键/反向顺序、长按、纯修饰键和切换配置时已有按键。
+- Windows ARM64 Debug 构建成功。显式测试构建启动真实 WebView，使用 SendInput 注入F20～F24测试键，15项检查全部通过：原样 action、长按、旧键释放/新键生效、暂停资源释放、双普通键、原生保留键失败及整批失败后旧/部分注册清理。
+- 原生闭环报告的3条动作均记录 focused=false、visibility=visible，证明本轮失焦仍可投递；未证明托盘、最小化、1/5/30分钟后台或安全桌面。
+- 输入暂停/恢复在真实链路中使用脚本分发 DOM 焦点事件；人工点击输入框和实际物理键盘操作仍待业务验收。首次后台 element.focus 自动化未产生焦点事件，调整测试方式后通过，没有将其记为人工焦点验收。
+
+结构化报告：[smoke-report.json](../output/web-shortcuts-integration-20261113/smoke-report.json)。完整测试构建原始输出与报告保留于 C:/si-web-shortcuts-20261113/web-shortcut-smoke.*。复跑脚本：tool/windows/test_web_shortcuts.ps1；需要本地可写工作目录、Flutter/Visual Studio/NuGet，可传 -WorkspaceRoot C:/本地目录；-SkipBuild 仅适用于已使用测试编译标志构建的版本，并校验本次报告时间，防止复用旧成功结果。
+
+没有构建安装包或替换安装版应用；x64、真实房间麦克风/语种服务及长时间后台不在本次自动验证范围。
+
+普通 Debug Demo 随后使用 SKIP_DEV_PAGE=true、未开启 WEB_SHORTCUT_SMOKE_TEST 重新构建并启动，进程正常响应、页面完成 locale 同步，日志确认未执行自动注入测试；构建产物内 Demo JS 与当前工作区 SHA256 一致。可执行文件位于 C:/si-web-shortcuts-20261113/apps/desktop/build/windows/arm64/runner/Debug/simultaneous_interpreter.exe。
+
+## 2026-11-13 打包版本控制
+
+新增 package_version.ps1 分配本地/CI build，Release 标签或参数设置 version；打包显式传 Flutter 构建版本，SkipBuild 检查现有 exe 版本，CI version job 给两个架构提供同一身份。Windows PowerShell 5.1 自动测试通过，包含连续递增、切换 Release 不重置 build、CI 双架构/重试一致、新流水线递增、显式版本、4进程并发分配、非法版本/溢出及损坏计数文件拒绝。此轮没有安装或发布新 Release，远端打包结果以 Actions 实际状态为准。

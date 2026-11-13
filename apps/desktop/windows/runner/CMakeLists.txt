@@ -9,6 +9,8 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "window_channel.cpp"
+  "shortcut_channel.cpp"
+  "web_shortcut_hook.cpp"
   "window_presentation.cpp"
   "tray_icon.cpp"
   "$<$<CONFIG:Debug>:tray_smoke_test.cpp>"

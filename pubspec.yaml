@@ -11,6 +11,7 @@ workspace:
   - modules/localization
   - modules/interpretation
   - modules/web_server
+  - modules/shortcuts
   - modules/logging
 
 # Scoped Windows plugin lifecycle fix; see third_party/.../PATCHES.md.

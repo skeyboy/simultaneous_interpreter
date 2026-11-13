@@ -113,3 +113,17 @@ Debug 专用原生测试等待两个真实窗口出现，再执行标题栏系�
 ## 独立日志窗口
 
 window.openLogs（默认端点或 windowBridge）打开/聚焦进程内唯一日志查看窗口。关闭后重新打开会新建查看页并读取当前历史；主窗口关闭到托盘不改变它的显示状态。原生角色为 logs，bootstrap 直接展示 LogViewerPage，不启动 WebView 或本地服务器。角色在启动 engine 前确定，创建窗口先移交给所有权容器后再返回响应，避免回调重入未托管的窗口。原生日志 broker、单例复用与完整三窗口回归见 logging.md / validation.md。
+
+## 打包版本与 build 自动编号（2026-11-13）
+
+应用版本显示为 version+build，例如 2.3.8+43。version 由 Release 标签 v2.3.8（或2.3.8）决定；本地/手动打包可传 -ReleaseVersion，不指定时使用 apps/desktop/pubspec.yaml 的版本。正式 Release 使用三段数字，每段不超过65535，暂不接受预发布后缀。
+
+本地 package_windows.ps1 每次新打包默认自动递增 build，不修改源码 pubspec。计数保存在当前用户 LocalAppData/SimultaneousInterpreter/packaging/build-number.json，跨本地工作目录保留，以 pubspec build 为最低基线；进程锁避免并发重复，原子替换并保留备份。失败的打包也可能消耗编号，不回退复用。Windows build 范围1～65535，超限明确失败。
+
+CI 由 Windows validation 的 version job 统一计算“pubspec基线 build + github.run_number”。新流水线递增，同一流水线的两种架构和重试使用相同身份，universal合并沿用输入版本，不再次递增。CI 是正式发布编号来源，本地开发计数独立；需要复现 CI 产物时显式传入其 -BuildNumber。
+
+发布 GitHub Release 后自动触发构建，取 release.tag_name 设置 version。普通分支 push/PR 使用 pubspec 的 version；workflow_dispatch 新增 release_version 输入。不会自动创建 Release 或修改标签。
+
+例：./tool/package_windows.ps1 -Architecture arm64 -ReleaseVersion v2.3.8 自动分配新 build，并通过 Flutter --build-name/--build-number 写入 exe；安装器、便携包文件名、package-version.json 与二进制版本一致。手工合并双架构时应先确定同一个 -BuildNumber，再传给两个构建脚本。
+
+-SkipBuild 只用于复打包已有二进制，必须用 -ReleaseVersion/-BuildNumber 指定其实际身份；脚本检查 exe ProductVersion，拒绝将旧 exe 重命名为新 build。若需要新 build，必须重新构建。自动验证见 tool/test_package_version.ps1（已加入 tool/check.dart）。

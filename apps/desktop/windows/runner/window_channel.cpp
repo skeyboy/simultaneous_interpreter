@@ -7,12 +7,54 @@
 #include "utils.h"
 #include <flutter/standard_method_codec.h>
 #include <flutter/method_result_functions.h>
+bool CommitShortcutFile(const std::string& directory, bool recovered);
 
 void FlutterWindow::ConfigureWindowChannel() {
   window_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "interpreter/windows",
       &flutter::StandardMethodCodec::GetInstance());
   window_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "shortcuts.commit") {
+      const auto* fields = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+      if (root_ != this || !fields) {
+        result->Error("FORBIDDEN", "Only the shortcut owner can commit settings"); return;
+      }
+      const auto dir = fields->find(flutter::EncodableValue("directory"));
+      const auto recovery = fields->find(flutter::EncodableValue("recoveredFromBackup"));
+      const auto* directory = dir == fields->end() ? nullptr : std::get_if<std::string>(&dir->second);
+      const bool recovered = recovery != fields->end() && std::get_if<bool>(&recovery->second) && std::get<bool>(recovery->second);
+      if (!directory || directory->empty()) { result->Error("INVALID_REQUEST", "Invalid shortcut directory"); return; }
+      if (CommitShortcutFile(*directory, recovered)) result->Success();
+      else result->Error("PERSISTENCE_FAILED", "Atomic settings replacement failed");
+      return;
+    }
+#ifndef NDEBUG
+    if (call.method_name() == "debug.shortcuts.read" || call.method_name() == "debug.shortcuts.write") {
+      if (root_ != this) { result->Error("FORBIDDEN", "Main engine only"); return; }
+      constexpr auto key = L"Software\\SimultaneousInterpreter\\Debug\\Shortcuts";
+      if (call.method_name() == "debug.shortcuts.write") {
+        const auto* json = call.arguments() ? std::get_if<std::string>(call.arguments()) : nullptr;
+        if (!json || json->size() > 65536 || json->find('\0') != std::string::npos) {
+          result->Error("INVALID_ARGUMENT", "Expected bounded JSON settings"); return;
+        }
+        // REG_BINARY stores exact UTF-8 JSON; RegSetKeyValue replaces one value.
+        const auto status = ::RegSetKeyValueW(HKEY_CURRENT_USER, key, L"Settings", REG_BINARY,
+            json->data(), static_cast<DWORD>(json->size()));
+        if (status == ERROR_SUCCESS) result->Success();
+        else result->Error("PERSISTENCE_FAILED", "Cannot save shortcut demo settings");
+      } else {
+        DWORD size = 0;
+        auto status = ::RegGetValueW(HKEY_CURRENT_USER, key, L"Settings", RRF_RT_REG_BINARY, nullptr, nullptr, &size);
+        if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) { result->Success(); return; }
+        if (status != ERROR_SUCCESS || size > 65536) { result->Error("PERSISTENCE_FAILED", "Cannot read settings"); return; }
+        std::string json(size, '\0');
+        status = ::RegGetValueW(HKEY_CURRENT_USER, key, L"Settings", RRF_RT_REG_BINARY, nullptr, json.data(), &size);
+        if (status == ERROR_SUCCESS) result->Success(flutter::EncodableValue(json));
+        else result->Error("PERSISTENCE_FAILED", "Cannot read settings");
+      }
+      return;
+    }
+#endif
     if (call.method_name() == "microphone.hasGrant" ||
         call.method_name() == "microphone.rememberGrant" ||
         call.method_name() == "microphone.revokeGrant") {
@@ -379,6 +421,7 @@ void FlutterWindow::ConfirmClose() {
 void FlutterWindow::PrepareClose() {
   if (closing_) return;
   closing_ = true;
+  web_shortcuts_.reset();
   std::vector<FlutterWindow*> windows{this};
   if (root_ == this) {
     for (const auto& child : children_) {

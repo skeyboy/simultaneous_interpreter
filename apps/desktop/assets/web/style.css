@@ -7,5 +7,11 @@ button:focus-visible{outline:3px solid #172a48;outline-offset:3px}
 form label{display:inline-flex;align-items:center;gap:6px;margin:4px;max-width:100%}
 input,select{font:inherit;padding:8px;border:1px solid #dce3ef;border-radius:8px;min-width:0;max-width:100%;box-sizing:border-box}
 input[type=number]{width:100px}
+[hidden]{display:none!important}
+.shortcut-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+.shortcut-controls label{display:inline-flex;align-items:center;gap:6px}
+#shortcut-demo details{margin:12px 0;padding:12px;background:#f7f9fd;border-radius:8px}
+#shortcut-demo summary{cursor:pointer;font-weight:600}
+#shortcut-record-input{max-width:280px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf1f8;padding:20px;border-radius:8px}
 @media(max-width:600px){main{margin:12px;padding:16px}h1{font-size:24px}button{margin:4px 0;max-width:100%}}

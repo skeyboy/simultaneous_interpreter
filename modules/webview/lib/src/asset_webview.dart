@@ -22,12 +22,16 @@ class AssetWebView extends StatefulWidget {
     required this.registry,
     required this.errorText,
     this.onSessionChanged,
+    this.onDocumentSessionChanged,
     this.onStartWindowDrag,
   });
   static const windowDragMetadata = #interpreterWebViewWindowDrag;
   final Future<void> Function()? onStartWindowDrag;
   final BridgeRegistry registry;
   final ValueChanged<WebBridgeSession?>? onSessionChanged;
+
+  /// Available from navigation start, before page-mounted bridge requests.
+  final ValueChanged<WebBridgeSession?>? onDocumentSessionChanged;
   final String errorText;
   @override
   State<AssetWebView> createState() => _AssetWebViewState();
@@ -42,6 +46,7 @@ class _AssetWebViewState extends State<AssetWebView> {
   InAppWebViewController? controller;
   final attached = <String>{};
   WebBridgeSession? session;
+  WebBridgeSession? documentSession;
   int documentGeneration = 0;
   int languageReadSequence = 0;
   Completer<bool>? permissionDecision;
@@ -299,6 +304,9 @@ class _AssetWebViewState extends State<AssetWebView> {
   }
 
   void reset({bool publish = true}) {
+    documentSession?.invalidate();
+    documentSession = null;
+    widget.onDocumentSessionChanged?.call(null);
     session?.invalidate();
     session = null;
     if (publish) notify();
@@ -309,7 +317,31 @@ class _AssetWebViewState extends State<AssetWebView> {
     if (target == null) return;
     target.addJavaScriptHandler(
       handlerName: name,
-      callback: (args) {
+      callback: (args) async {
+        if (name == 'shortcutBridge' || name == 'interpreterSetShortcuts') {
+          final generation = documentGeneration;
+          final configured = DesktopWebRuntime.contentUri;
+          final current = await target.getUrl();
+          if (!mounted ||
+              failed ||
+              generation != documentGeneration ||
+              configured == null ||
+              current == null ||
+              !sameWebOrigin(configured, Uri.parse(current.toString()))) {
+            if (name == 'interpreterSetShortcuts') {
+              return {
+                'success': false,
+                'errors': [
+                  {'reason': 'forbidden'},
+                ],
+              };
+            }
+            return {
+              'ok': false,
+              'error': {'code': 'FORBIDDEN', 'message': t.shortcuts.forbidden},
+            };
+          }
+        }
         return registry.dispatchJavaScriptHandler(name, args);
       },
     );
@@ -409,6 +441,8 @@ class _AssetWebViewState extends State<AssetWebView> {
         attach(name);
       }
       if (wasReady) {
+        documentSession = createSession();
+        widget.onDocumentSessionChanged?.call(documentSession);
         session = createSession();
         notify();
       }
@@ -443,9 +477,11 @@ class _AssetWebViewState extends State<AssetWebView> {
               if (Platform.isWindows)
                 UserScript(
                   groupName: 'windows-flutter-env',
-                  source: '''
+                  source:
+                      '''
                     window.__IS_WINDOWS_FLUTTER__ = true;
                     window.IS_WINDOWS_FLUTTER = true;
+                    window.__INTERPRETER_DEBUG__ = $kDebugMode;
                   ''',
                   injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
                   forMainFrameOnly: true,
@@ -522,6 +558,8 @@ class _AssetWebViewState extends State<AssetWebView> {
               documentGeneration++;
               finishPermission(false);
               reset();
+              documentSession = createSession();
+              widget.onDocumentSessionChanged?.call(documentSession);
               if (mounted && failed) setState(() => failed = false);
             },
             onLoadStop: (controller, url) async {

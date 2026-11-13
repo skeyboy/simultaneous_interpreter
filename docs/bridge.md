@@ -9,6 +9,8 @@
 
 URL 网页现有交互方式及基础接口示例见 [网页 JS 接入说明](web-page-js-integration.md)。具体业务 handler 由宿主显式注册，框架不自动安装版本、音频、下载或支付接口。
 
+Debug 主窗口内置 demo 已新增 shortcutBridge，复用上述 key/data 请求与 receiveFlutter 消息；由 Dart 使用 hotkey_manager 注册、持久化及启动恢复，触发后由 Web 执行业务。测试入口与实际范围见[快捷键 demo](shortcut-demo.md)；生产版规划、ready/activate 握手与执行完成确认见[快捷键综合方案](shortcuts.md)。
+
 ## Flutter 主动发送
 
 AssetWebView.onSessionChanged 在页面加载完成后提供 WebBridgeSession；导航、加载失败和销毁使旧 session 失效。按钮在 session 为 null 时禁用。
@@ -117,3 +119,10 @@ dart run build_runner build
 直接在普通浏览器打开页面没有 Flutter handler；页面会在 ready 超时后提示在 Flutter 工作台打开。
 
 运行 dart run tool/check.dart。纯 Dart 测试覆盖 key/data 校验、命名 handler 隔离；JS 测试覆盖插件参数、Promise 返回值、事件与取消监听；桌面测试覆盖导航、错误后的旧 sender 失效。
+
+
+2026-11-13：快捷键业务已提取为独立模块，生产入口、配置域隔离、文件保存和多语言错误提示说明见 [模块文档](../modules/shortcuts/README.md)。Debug 模拟测试继续独立，真实测试复用模块；早期 Debug 注册表数据不覆盖新文件配置。
+
+## Web 驱动快捷键直接接口（2026-11-13）
+
+新增 interpreterSetShortcuts raw handler，接收一个 {enabled,bindings:[{action,modifiers,keys}]} 对象，直接返回 {success:true} 或 {success:false,errors}，无 ok/result 包装。命中后通过 receiveFlutter 发送 {key:'interpreterShortcut',data:{action}}，action 使用当前有效绑定的原始值。此通路没有 ready/activate/complete 握手。注册实现位于 modules/shortcuts，App 组合入口安装；WebView 检查当前获准来源并维护文档 sender，导航和销毁时释放绑定。详见[模块说明](../modules/shortcuts/README.md)。

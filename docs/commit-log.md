@@ -19,3 +19,7 @@
 - `dist/`、Flutter 缓存、安装器 exe、便携 ZIP 和包含运行 URL 的 `startup.json` 未纳入 Git。源码及文档候选文件已检查，不包含此前 URL 中的 token。
 
 完整功能和历史验证记录见 [validation.md](validation.md)、[Windows 窗口](windows.md)、[网页集成](web-page-js-integration.md)、[权限与刷新](web-permissions-and-refresh.md)、[国际化](i18n.md)。
+
+## 2026-11-13 快捷键接入与打包编号
+
+本次提交包含 shortcuts 模块及其宿主依赖、Web 驱动完整配置与 action 回传、Windows 组合键后端、更新 Demo/文档及自动验证，并增加本地递增/CI统一的 build 编号和 Release 版本来源。验证：全仓检查、模块18项/桌面29项、ARM64 Debug 构建、原生组合状态机、真实 WebView 15项闭环、版本分配并发测试通过。工作区已有的应用/托盘图标及图标修复脚本不纳入本次功能提交。

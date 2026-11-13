@@ -1,7 +1,12 @@
 import 'package:interpreter_logging/logging.dart';
+
 import 'dart:io';
+
+import 'platform/windows/native_shortcut_transport.dart';
+
 import 'package:interpreter_web_server/interpreter_web_server.dart';
 import 'package:interpreter_webview/interpreter_webview.dart';
+
 import 'web_page_url.dart';
 
 /// Host-owned initialization for local files or a web URL.
@@ -19,9 +24,13 @@ class DesktopRuntime {
   }
 
   Future<void> startUrl(String address) async {
+    DesktopWebRuntime.isBundledDemo = false;
     final uri = parseWebPageUrl(address);
     await _initialize();
     DesktopWebRuntime.contentUri = uri;
+    await NativeShortcutTransport.instance.activateProfile(
+      'origin:${uri.origin}',
+    );
     AppLogger.instance.info('Web URL ready', source: 'runtime');
   }
 
@@ -38,6 +47,15 @@ class DesktopRuntime {
       throw StateError('Runtime closed');
     }
     DesktopWebRuntime.contentUri = origin.resolve('index.html');
+    DesktopWebRuntime.isBundledDemo =
+        await Directory(bundled).exists() &&
+        (await Directory(directory).resolveSymbolicLinks()).toLowerCase() ==
+            (await Directory(bundled).resolveSymbolicLinks()).toLowerCase();
+    await NativeShortcutTransport.instance.activateProfile(
+      DesktopWebRuntime.isBundledDemo
+          ? 'builtin'
+          : 'directory:${(await Directory(directory).resolveSymbolicLinks()).toLowerCase()}',
+    );
     AppLogger.instance.info(
       'Local web server ready',
       source: 'server',

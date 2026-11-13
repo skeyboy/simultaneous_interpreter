@@ -6,6 +6,7 @@ class DesktopWebRuntime {
   DesktopWebRuntime._();
   static WebViewEnvironment? environment;
   static Uri? contentUri;
+  static bool isBundledDemo = false;
   static Future<void> initialize() async {
     if (!Platform.isWindows) throw UnsupportedError('Windows only');
     final root = await getApplicationSupportDirectory();

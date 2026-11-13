@@ -1,16 +1,43 @@
 name: Windows validation
 on:
   push:
+    branches: ['**']
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
+      release_version:
+        description: 'Release version, e.g. 1.2.3 or v1.2.3 (empty uses pubspec)'
+        required: false
+        default: ''
+        type: string
       startup_url:
         description: 'Initial HTTP/HTTPS page URL (empty loads bundled HTML)'
         required: false
         default: ''
         type: string
 jobs:
+  version:
+    runs-on: windows-2022
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.version.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Allocate package identity once for all architectures
+        id: version
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ github.event.release.tag_name || inputs.release_version }}
+        run: |
+          . ./tool/windows/package_version.ps1
+          $identity = Resolve-WindowsPackageVersion -Workspace $env:GITHUB_WORKSPACE -ReleaseVersion $env:RELEASE_VERSION -CiRunNumber ([int]$env:GITHUB_RUN_NUMBER)
+          "version=$($identity.Version)" >> $env:GITHUB_OUTPUT
+          "build=$($identity.BuildNumber)" >> $env:GITHUB_OUTPUT
+          "Package identity: $($identity.FullVersion)" >> $env:GITHUB_STEP_SUMMARY
   build:
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -67,7 +94,9 @@ jobs:
         shell: pwsh
         env:
           STARTUP_URL: ${{ inputs.startup_url }}
-        run: ./tool/package_windows.ps1 -Architecture '${{ matrix.architecture }}' -StartupUrl $env:STARTUP_URL
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+          PACKAGE_BUILD: ${{ needs.version.outputs.build }}
+        run: ./tool/package_windows.ps1 -Architecture '${{ matrix.architecture }}' -StartupUrl $env:STARTUP_URL -ReleaseVersion $env:RELEASE_VERSION -BuildNumber ([int]$env:PACKAGE_BUILD)
       - run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tool/test_windows_webview_callback.ps1 -Workspace "$env:GITHUB_WORKSPACE" -Architecture ${{ matrix.architecture }}
       - uses: actions/upload-artifact@v4
         with:

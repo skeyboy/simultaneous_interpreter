@@ -1,157 +1,48 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Proposed ShortcutBinding (design only)",
-  "description": "Runtime/native shortcuts are not implemented by this schema.",
+  "title": "Proposed persistent global ShortcutBinding (design only)",
+  "description": "Design contract for hotkey_manager system registration and Web business actions. Runtime support is not implemented by this schema. Defaults must be applied by Dart; validation does not insert them.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "id",
-    "scope",
-    "key",
-    "action"
-  ],
+  "required": ["id", "scope", "lifetime", "key", "action", "target"],
   "properties": {
-    "id": {
-      "type": "string",
-      "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
-    },
-    "label": {
-      "type": "string",
-      "maxLength": 128
-    },
-    "scope": {
-      "enum": [
-        "web",
-        "window",
-        "global"
-      ]
-    },
-    "lifetime": {
-      "enum": [
-        "document",
-        "window",
-        "application"
-      ],
-      "default": "document"
-    },
+    "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"},
+    "label": {"type": "string", "maxLength": 128},
+    "scope": {"const": "global"},
+    "lifetime": {"const": "application"},
     "key": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "code",
-        "modifiers"
-      ],
+      "required": ["code", "modifiers"],
       "properties": {
         "code": {
           "type": "string",
-          "pattern": "^(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-9]|2[0-4])|Escape|Enter|Space|Tab|Backspace|Delete|Arrow(Up|Down|Left|Right)|Home|End|Page(Up|Down))$",
-          "not": {
-            "const": "F12"
-          }
+          "pattern": "^F([1-9]|1[0-9]|2[0-4])$",
+          "not": {"const": "F12"}
         },
         "modifiers": {
           "type": "array",
-          "items": {
-            "enum": [
-              "Control",
-              "Alt",
-              "Shift"
-            ]
-          },
+          "items": {"enum": ["Control", "Alt", "Shift"]},
           "uniqueItems": true,
           "minItems": 1,
           "maxItems": 3,
-          "contains": {
-            "enum": [
-              "Control",
-              "Alt"
-            ]
-          }
+          "contains": {"enum": ["Control", "Alt"]}
         }
       }
     },
     "action": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "kind",
-        "id"
-      ],
+      "required": ["kind", "id"],
       "properties": {
-        "kind": {
-          "enum": [
-            "command",
-            "web"
-          ]
-        },
-        "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
-        },
-        "params": {
-          "default": null
-        }
+        "kind": {"const": "web"},
+        "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"},
+        "params": {"description": "Any JSON value; omitted means null.", "default": null}
       }
     },
-    "enabled": {
-      "type": "boolean",
-      "default": true
-    },
-    "consume": {
-      "type": "boolean",
-      "default": true
-    },
-    "allowInEditable": {
-      "type": "boolean",
-      "default": false
-    },
-    "repeat": {
-      "type": "boolean",
-      "default": false
-    }
-  },
-  "allOf": [
-    {
-      "if": {
-        "properties": {
-          "scope": {
-            "const": "global"
-          }
-        },
-        "required": [
-          "scope"
-        ]
-      },
-      "then": {
-        "required": [
-          "lifetime"
-        ],
-        "properties": {
-          "lifetime": {
-            "const": "application"
-          },
-          "action": {
-            "properties": {
-              "kind": {
-                "const": "command"
-              },
-              "id": {
-                "const": "app.restoreMain"
-              }
-            }
-          },
-          "key": {
-            "properties": {
-              "code": {
-                "pattern": "^F([1-9]|1[0-9]|2[0-4])$",
-                "not": {
-                  "const": "F12"
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  ]
+    "target": {"const": "business.main"},
+    "enabled": {"type": "boolean", "default": true},
+    "trigger": {"const": "keyDown", "default": "keyDown"},
+    "throttleMs": {"type": "integer", "minimum": 100, "maximum": 2000, "default": 300}
+  }
 }

@@ -131,6 +131,9 @@ third_party 的原始 Dart 代码不纳入本工程风格检查；保留的本�
 AppLogger 的纯 Dart 入口为 logging.dart，UI 入口为 interpreter_logging.dart；LogTransport 由宿主 NativeLogTransport 实现。各 engine 的日志汇总到原生进程 broker，独立日志窗口按 sequence 增量读取，主窗口隐藏不联动日志窗口。日志窗口角色由 native getContext.role 指定，bootstrap 直接展示 LogViewerPage，不启动开发页、业务路由或 HTTP 服务。最多 8 个业务副窗口之外保留 1 个日志查看窗口。详见 [日志模块](logging.md)。
 
 
-## 快捷键扩展设计（待实现）
+## 快捷键功能模块
 
-快捷键的作用域、捕获、注册/触发、冲突与生命周期见 [快捷键方案](shortcuts.md)，配置模型见 [JSON Schema](shortcut-binding.schema.json)。采用独立 shortcutBridge、Dart 配置协调器与 JS/Flutter 焦点适配器，后台热键由进程级托盘服务持有。当前为设计契约，相关 RPC 与系统热键尚未接入。
+快捷键业务由独立 interpreter_shortcuts 模块提供：JS 配置、Dart 文件持久化与启动恢复、hotkey_manager 全局注册、Web 业务执行确认。主 engine 统一持有系统热键，副窗口经原生通道管理同域配置；后台不依赖 WebView 焦点。模块说明见 [快捷键模块](../modules/shortcuts/README.md)。
+
+
+2026-11-13：快捷键业务已提取为独立模块，生产入口、配置域隔离、文件保存和多语言错误提示说明见 [模块文档](../modules/shortcuts/README.md)。Debug 模拟测试继续独立，真实测试复用模块；早期 Debug 注册表数据不覆盖新文件配置。

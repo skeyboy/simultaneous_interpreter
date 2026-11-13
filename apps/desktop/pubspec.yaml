@@ -2,7 +2,7 @@ name: simultaneous_interpreter
 publish_to: none
 version: 0.1.0+1
 environment:
-  sdk: ^3.11.0
+  sdk: ^3.13.0
 resolution: workspace
 dependencies:
   flutter:
@@ -13,6 +13,7 @@ dependencies:
   auto_route: ^11.0.0
   get_it: ^9.0.0
   injectable: ^2.5.0
+  interpreter_shortcuts: any
   interpreter_core: any
   interpreter_logging: any
   interpreter_web_bridge: any

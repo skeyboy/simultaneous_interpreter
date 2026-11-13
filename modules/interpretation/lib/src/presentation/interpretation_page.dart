@@ -16,9 +16,13 @@ class InterpretationPage extends ConsumerStatefulWidget {
     super.key,
     this.registryFactory,
     this.runtimeBindings,
+    this.onWebSessionChanged,
+    this.onDocumentSessionChanged,
   });
   final BridgeRegistry Function(AppInfo, DesktopWindows)? registryFactory;
   final BridgeModuleBindings? runtimeBindings;
+  final ValueChanged<WebBridgeSession?>? onWebSessionChanged;
+  final ValueChanged<WebBridgeSession?>? onDocumentSessionChanged;
   @override
   ConsumerState<InterpretationPage> createState() => _InterpretationPageState();
 }
@@ -177,6 +181,7 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
 
   @override
   void dispose() {
+    widget.onWebSessionChanged?.call(null);
     registry.dispose();
     super.dispose();
   }
@@ -310,7 +315,9 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
         key: _webViewBounds,
         child: AssetWebView(
           onStartWindowDrag: ref.read(desktopWindowsProvider).startDragging,
+          onDocumentSessionChanged: widget.onDocumentSessionChanged,
           onSessionChanged: (value) {
+            widget.onWebSessionChanged?.call(value);
             final previous = session;
             if (mounted) setState(() => session = value);
             if (value != null) _sendLocale();

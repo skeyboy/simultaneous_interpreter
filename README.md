@@ -69,7 +69,7 @@ x64 包要求 Windows 10 1809+；ARM64 包要求 Windows 11 ARM64。安装器内
   -StartupUrl 'http://192.168.0.15:8081/interpreter'
 ```
 
-需要 Inno Setup 6.3+；可通过 `-IsccPath` 指定编译器，通过 `-OutputDirectory` 指定输出目录。默认输出 `dist/windows/simultaneous-interpreter-0.1.0+1-windows-universal-setup.exe` 及 SHA-256 文件。添加 `-ValidateOnly` 仅解压和校验输入，不编译安装器。脚本核对 exe 内版本、全部 exe/DLL 的 PE 架构、AOT 快照架构及必要资源，拒绝版本不一致或架构混装的输入。
+需要 Inno Setup 6.3+；可通过 `-IsccPath` 指定编译器，通过 `-OutputDirectory` 指定输出目录。输出名为 `dist/windows/simultaneous-interpreter-<version>+<build>-windows-universal-setup.exe` 及 SHA-256 文件。添加 `-ValidateOnly` 仅解压和校验输入，不编译安装器。脚本核对 exe 内版本、全部 exe/DLL 的 PE 架构、AOT 快照架构及必要资源，拒绝版本不一致或架构混装的输入。
 
 用户只需下载并运行这一个 setup.exe。安装器通过系统架构检测选择内容：Intel/AMD Windows 安装到 `{app}\bin\x64`，Windows 11 ARM64 安装到 `{app}\bin\arm64`；开始菜单、桌面快捷方式和安装后启动均指向所选版本。ARM64 系统优先原生 ARM64，不会因为安装器进程处于模拟环境而误选 x64。32 位 Windows 和 Windows 10 ARM64 不受支持。
 
@@ -173,10 +173,21 @@ JS 创建窗口现在支持标题、尺寸、位置、初始置顶和 JSON data�
 桥接支持多个 addJavaScriptHandler 名称，按 registry 注册/解绑；JS 使用 interpreter.createClient(name)，所有调用统一使用 key/data 消息。网页“多 handler 验证”和 Flutter 扩展按钮可验证动态注册，消息按钮通过 receiveFlutter 发送 key/data 消息。[框架架构与使用](docs/bridge.md)。
 
 
-## 快捷键扩展设计（待实现）
+## 快捷键功能模块
 
-快捷键的作用域、捕获、注册/触发、冲突与生命周期见 [快捷键方案](docs/shortcuts.md)，配置模型见 [JSON Schema](docs/shortcut-binding.schema.json)。采用独立 shortcutBridge、Dart 配置协调器与 JS/Flutter 焦点适配器，后台热键由进程级托盘服务持有。当前为设计契约，相关 RPC 与系统热键尚未接入。
+快捷键业务由独立 interpreter_shortcuts 模块提供：JS 配置、Dart 文件持久化与启动恢复、hotkey_manager 全局注册、Web 业务执行确认。主 engine 统一持有系统热键，副窗口经原生通道管理同域配置；后台不依赖 WebView 焦点。模块说明见 [快捷键模块](modules/shortcuts/README.md)。
 
 Windows 页面支持 F5 / Ctrl+R 普通刷新，加载失败时也可重试。麦克风请求会显示来源与允许/拒绝弹窗，并查询 Windows 设备访问状态；已允许的网站授权保存到当前 Windows 用户本地，窗口关闭及应用重启后仍有效，同源再次请求不重复询问。系统拒绝时清除该网站记录并提供隐私设置入口。已修复 Windows 权限空回复崩溃；来源限制及流程见 [网页权限与刷新](docs/web-permissions-and-refresh.md)。
 
 本地 assets demo 顶部的“麦克风硬件检测”支持开始检测、输入电平、停止释放，以及“自动验证（2 秒后释放）”；不保存、上传或播放音频。请从默认本地工作台进入，开发启动页不填写在线 URL。
+
+
+2026-11-13：快捷键业务已提取为独立模块，生产入口、配置域隔离、文件保存和多语言错误提示说明见 [模块文档](modules/shortcuts/README.md)。Debug 模拟测试继续独立，真实测试复用模块；早期 Debug 注册表数据不覆盖新文件配置。
+
+## Web 驱动快捷键对接
+
+新增 interpreterSetShortcuts 完整配置接口与 interpreterShortcut 动作回传，接入现有 modules/shortcuts。Web 决定配置和动作业务，App 初始化/更新绑定并监听全局键盘；绑定随 Web 文档失效清理，不硬编码示例动作。Debug Demo 和自动验证见 [快捷键 Demo](docs/shortcut-demo.md)，接口与限制见 [模块说明](modules/shortcuts/README.md)。
+
+## 发布版本与自动 build
+
+打包默认自动递增本地 build；-ReleaseVersion v2.3.8 设置发布版本，Flutter exe、安装器和包名保持一致。CI 发布版本由 GitHub Release 标签设置，双架构及统一安装器共享流水线 build；workflow_dispatch 可填写 release_version。详见 [版本管理](docs/windows.md)。
