@@ -40,6 +40,10 @@ if errorlevel 1 exit /b 1
 cl /nologo /std:c++20 /EHsc /MDd /DUNICODE /D_UNICODE /DNOMINMAX $includeArguments "$testSource" "$permissionSource" /Fe:callback_test.exe
 if errorlevel 1 exit /b 1
 callback_test.exe
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++20 /EHsc /MDd /DUNICODE /D_UNICODE /DNOMINMAX $includeArguments "$root\third_party\flutter_inappwebview_windows\windows\test\cxx20_compatibility_test.cpp" windowsapp.lib /Fe:cxx20_compatibility_test.exe
+if errorlevel 1 exit /b 1
+cxx20_compatibility_test.exe
 exit /b %errorlevel%
 "@
 $commandPath = Join-Path $testDirectory 'run.cmd'

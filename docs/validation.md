@@ -293,3 +293,5 @@ Actions 43392922470 的 x64 与 ARM64 均在打包工具安装阶段失败：Run
 Actions43396343921：x64完整构建、打包及产物上传成功；两个架构均已通过Inno安装和完整检查。ARM64随后在WebView插件编译阶段报STL1011，路径为Visual Studio18/MSVC14.51的experimental/coroutine。Windows SDK的winrt/base.h在C++17下选择该废弃头；插件和宿主现在改用C++20，原生回调回归脚本同步使用/std:c++20，使SDK使用标准coroutine。没有通过屏蔽静态断言绕过问题。
 
 本地ARM64编译并运行包含winrt/base.h且要求__cpp_lib_coroutine的探针成功；新工具链和双架构最终结果继续由新提交的Actions确认。
+
+C++20完整回归补充：修复插件头中的未声明always_false_v、类内多余限定名、大小写转换的const参数及无效return、accumulate在C++20下移动累加值与宽字符串空拼接；宿主UTF-8文件路径改用std::u8string构造，避免C++20废弃u8path导致/WX失败。新增cxx20_compatibility_test并接入原生回调回归。本地ARM64完整Release构建通过（C++20项目配置，0.1.0+5），原生回调与C++20头/字符串/variant/协程/UTF-8路径测试通过。随后推送进行远端双架构验证。

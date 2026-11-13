@@ -85,7 +85,7 @@ void FlutterWindow::ConfigureShortcutChannel() {
 
 // Narrow native atomic-replace operation. It is called only by Dart's store.
 bool CommitShortcutFile(const std::string& directory, bool recovered) {
-  const auto path = std::filesystem::u8path(directory);
+  const auto path = std::filesystem::path(std::u8string(directory.begin(), directory.end()));
   const auto target = path / L"shortcuts.json";
   const auto temporary = path / L"shortcuts.json.tmp";
   const auto backup = path / (recovered ? L"shortcuts.json.corrupt" : L"shortcuts.json.bak");
