@@ -37,7 +37,7 @@ $command = @"
 @echo off
 call "$vcvars" $target
 if errorlevel 1 exit /b 1
-cl /nologo /std:c++17 /EHsc /MDd /DUNICODE /D_UNICODE /DNOMINMAX $includeArguments "$testSource" "$permissionSource" /Fe:callback_test.exe
+cl /nologo /std:c++20 /EHsc /MDd /DUNICODE /D_UNICODE /DNOMINMAX $includeArguments "$testSource" "$permissionSource" /Fe:callback_test.exe
 if errorlevel 1 exit /b 1
 callback_test.exe
 exit /b %errorlevel%

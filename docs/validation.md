@@ -287,3 +287,9 @@ Actions 43392922470 的 x64 与 ARM64 均在打包工具安装阶段失败：Run
 本地 Windows PowerShell 自动测试通过：复用6.7.1和7.x、不存在/过旧时安装、安装失败、安装后仍无有效编译器。真实本地 Inno7.1.1 也成功检测并复用，未安装或降级软件。测试已加入 tool/check.dart；远端最终状态需以新提交的 Actions 为准。
 
 后续 Actions 43395364550 显示首次修复仍未识别 x64 Runner 的编译器。已补充 HKLM/HKCU、32/64位卸载注册表的安装路径与 DisplayVersion，绑定到实际存在的 ISCC 文件；EXE版本资源为0时先使用该安装记录，不再依赖 Inno6可能不支持的 --version。新增真实发现函数测试：空版本资源文件+注册版本6.7.1可识别，6.2和缺失文件拒绝；并复核本机注册安装的7.1.1通过。远端结果继续跟踪新提交。
+
+## 2026-11-13 ARM64 MSVC14.51 协程兼容
+
+Actions43396343921：x64完整构建、打包及产物上传成功；两个架构均已通过Inno安装和完整检查。ARM64随后在WebView插件编译阶段报STL1011，路径为Visual Studio18/MSVC14.51的experimental/coroutine。Windows SDK的winrt/base.h在C++17下选择该废弃头；插件和宿主现在改用C++20，原生回调回归脚本同步使用/std:c++20，使SDK使用标准coroutine。没有通过屏蔽静态断言绕过问题。
+
+本地ARM64编译并运行包含winrt/base.h且要求__cpp_lib_coroutine的探针成功；新工具链和双架构最终结果继续由新提交的Actions确认。

@@ -75,3 +75,7 @@ frame arrives (or the surface must be recreated after capture resumes). The
 existing AddRef/release descriptor lifetime and mutex protection remain in place.
 The runner also stops forcing synchronous child painting on every WM_SIZE;
 Flutter renders after its own metrics/frame scheduling.
+
+## Current MSVC / C++20 coroutine compatibility
+
+The Windows ARM64 GitHub runner uses MSVC14.51. In C++17 mode, C++/WinRT selects experimental/coroutine; the new STL rejects this deprecated header with STL1011. Compile the WebView plugin and host WinRT targets as C++20 so the SDK selects standard coroutine support. The standalone native callback regression also uses /std:c++20. Do not suppress STL1011 or downgrade the runner toolchain.
