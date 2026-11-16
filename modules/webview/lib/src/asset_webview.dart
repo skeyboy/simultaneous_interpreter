@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
+import 'package:interpreter_logging/logging.dart';
 import 'package:interpreter_localization/interpreter_localization.dart';
 import 'desktop_web_runtime.dart';
 import 'window_drag_script.dart';
@@ -602,6 +603,24 @@ class _AssetWebViewState extends State<AssetWebView> {
               // The pinned Windows plugin inverts transparency at creation.
               // Apply true through setSettings before navigation instead.
               initialSettings: createWebViewSettings(),
+              onConsoleMessage: (controller, message) {
+                final level = message.messageLevel;
+                AppLogger.instance.write(
+                  level == ConsoleMessageLevel.ERROR
+                      ? 'error'
+                      : level == ConsoleMessageLevel.WARNING
+                      ? 'warning'
+                      : level == ConsoleMessageLevel.DEBUG
+                      ? 'debug'
+                      : 'info',
+                  message.message,
+                  source: 'webview.console',
+                  data: {
+                    'webViewId': controller.getViewId(),
+                    'consoleLevel': level.toNativeValue(),
+                  },
+                );
+              },
               onPermissionRequest: requestPermission,
               onPermissionRequestCanceled: (_, request) =>
                   finishPermission(false),
