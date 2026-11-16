@@ -17,7 +17,9 @@
   },
   "common": {
     "openLogs": "Protokolle anzeigen",
-    "languageToggle": "中文 / English"
+    "languageToggle": "中文 / English",
+    "refreshPage": "Aktualisieren",
+    "goBack": "Zurück"
   },
   "developer": {
     "title": "Simultandolmetscher · Entwicklerstart",

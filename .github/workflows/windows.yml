@@ -17,7 +17,51 @@ on:
         required: false
         default: ''
         type: string
+      web_branch:
+        description: 'Optional Web branch (otherwise follows config/web-build.json)'
+        required: false
+        default: ''
+        type: string
+      web_commit:
+        description: 'Optional complete Web commit SHA for reproducible builds'
+        required: false
+        default: ''
+        type: string
+      web_mode:
+        description: 'Vite mode (empty uses application branch mapping)'
+        required: false
+        default: ''
+        type: string
 jobs:
+  web:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.WEB_REPO_TOKEN || github.token }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build Web resources once for both architectures
+        shell: pwsh
+        env:
+          WEB_BRANCH: ${{ inputs.web_branch }}
+          WEB_COMMIT: ${{ inputs.web_commit }}
+          WEB_MODE: ${{ inputs.web_mode }}
+          SOURCE_BRANCH: ${{ github.head_ref || github.ref_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if ($env:RELEASE_TAG -and -not $env:WEB_COMMIT) {
+            $env:WEB_COMMIT = (& git rev-parse HEAD:web/conference-translation-control).Trim()
+            if (-not $env:WEB_MODE) { $env:WEB_MODE = 'production' }
+          }
+          ./tool/build_web.ps1 -Mode release -WebBranch $env:WEB_BRANCH -WebCommit $env:WEB_COMMIT -WebMode $env:WEB_MODE -AppBranch $env:SOURCE_BRANCH -ArtifactDirectory "$env:GITHUB_WORKSPACE/build/web-artifact"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: interpreter-web-release
+          path: build/web-artifact/
+          if-no-files-found: error
   version:
     runs-on: windows-2022
     outputs:
@@ -37,7 +81,7 @@ jobs:
           "build=$($identity.BuildNumber)" >> $env:GITHUB_OUTPUT
           "Package identity: $($identity.FullVersion)" >> $env:GITHUB_STEP_SUMMARY
   build:
-    needs: version
+    needs: [version, web]
     strategy:
       fail-fast: false
       matrix:
@@ -49,6 +93,13 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: interpreter-web-release
+          path: build/web-artifact
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.8'
@@ -97,7 +148,7 @@ jobs:
           STARTUP_URL: ${{ inputs.startup_url }}
           RELEASE_VERSION: ${{ needs.version.outputs.version }}
           PACKAGE_BUILD: ${{ needs.version.outputs.build }}
-        run: ./tool/package_windows.ps1 -Architecture '${{ matrix.architecture }}' -StartupUrl $env:STARTUP_URL -ReleaseVersion $env:RELEASE_VERSION -BuildNumber ([int]$env:PACKAGE_BUILD)
+        run: ./tool/package_windows.ps1 -Architecture '${{ matrix.architecture }}' -StartupUrl $env:STARTUP_URL -ReleaseVersion $env:RELEASE_VERSION -BuildNumber ([int]$env:PACKAGE_BUILD) -PrebuiltWebDirectory "$env:GITHUB_WORKSPACE/build/web-artifact"
       - run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tool/test_windows_webview_callback.ps1 -Workspace "$env:GITHUB_WORKSPACE" -Architecture ${{ matrix.architecture }}
       - uses: actions/upload-artifact@v4
         with:
@@ -109,6 +160,9 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - uses: actions/download-artifact@v4
         with:
           pattern: simultaneous-interpreter-windows-*
@@ -125,8 +179,8 @@ jobs:
         env:
           STARTUP_URL: ${{ inputs.startup_url }}
         run: |
-          $x64 = @(Get-ChildItem build/windows-inputs/*-windows-x64-portable.zip -File)
-          $arm64 = @(Get-ChildItem build/windows-inputs/*-windows-arm64-portable.zip -File)
+          $x64 = @(Get-ChildItem build/windows-inputs/*-windows-x64-release-portable.zip -File)
+          $arm64 = @(Get-ChildItem build/windows-inputs/*-windows-arm64-release-portable.zip -File)
           if ($x64.Count -ne 1 -or $arm64.Count -ne 1) { throw 'Expected one portable ZIP per architecture.' }
           ./tool/package_windows_universal.ps1 -X64Package $x64[0].FullName -Arm64Package $arm64[0].FullName -StartupUrl $env:STARTUP_URL
       - uses: actions/upload-artifact@v4

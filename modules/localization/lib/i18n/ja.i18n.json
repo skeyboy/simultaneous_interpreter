@@ -17,7 +17,9 @@
   },
   "common": {
     "openLogs": "ログを表示",
-    "languageToggle": "中文 / English"
+    "languageToggle": "中文 / English",
+    "refreshPage": "再読み込み",
+    "goBack": "戻る"
   },
   "developer": {
     "title": "同時通訳 · 開発用起動ページ",

@@ -7,3 +7,8 @@
 .DS_Store
 
 **/*.iml
+# Generated Web bundles stay local. Existing tracked demo fixtures are retained.
+/apps/desktop/assets/web/
+/build-source-context.json
+# Web source is maintained in its own submodule repository.
+/web/

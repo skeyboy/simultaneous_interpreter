@@ -82,6 +82,8 @@ class _Translations$common$ja extends Translations$common$en {
 	// Translations
 	@override String get openLogs => 'ログを表示';
 	@override String get languageToggle => '中文 / English';
+	@override String get refreshPage => '再読み込み';
+	@override String get goBack => '戻る';
 }
 
 // Path: developer
@@ -372,6 +374,8 @@ extension on TranslationsJa {
 			'closeConfirmation.minimizeToTray' => 'トレイに最小化',
 			'common.openLogs' => 'ログを表示',
 			'common.languageToggle' => '中文 / English',
+			'common.refreshPage' => '再読み込み',
+			'common.goBack' => '戻る',
 			'developer.title' => '同時通訳 · 開発用起動ページ',
 			'developer.heading' => '開発モード',
 			'developer.description' => 'ローカルの HTML ディレクトリを選択するか、Web URL を入力してアプリを開きます。',

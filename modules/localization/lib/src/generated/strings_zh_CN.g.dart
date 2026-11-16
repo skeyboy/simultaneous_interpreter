@@ -82,6 +82,8 @@ class Translations$common$zh_CN extends Translations$common$en {
 	// Translations
 	@override String get openLogs => '查看日志';
 	@override String get languageToggle => '中文 / English';
+	@override String get refreshPage => '刷新';
+	@override String get goBack => '返回';
 }
 
 // Path: developer
@@ -372,6 +374,8 @@ extension on TranslationsZhCn {
 			'closeConfirmation.minimizeToTray' => '最小化到托盘',
 			'common.openLogs' => '查看日志',
 			'common.languageToggle' => '中文 / English',
+			'common.refreshPage' => '刷新',
+			'common.goBack' => '返回',
 			'developer.title' => '译员同传 · 开发启动页',
 			'developer.heading' => '开发模式',
 			'developer.description' => '选择本地 HTML 目录，或输入网页 URL 进入应用。',

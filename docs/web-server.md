@@ -2,7 +2,7 @@
 
 ## 依赖与模块
 
-新增纯 Dart workspace package modules/web_server（interpreter_web_server），使用 shelf: ^1.4.3 和 shelf_static: ^1.2.0。LocalWebServer 只负责目录校验、静态资源请求和 HttpServer 生命周期，不依赖 Flutter、WebView、Riverpod 或 get_it。
+纯 Dart workspace package modules/web_server（interpreter_web_server），使用 shelf 和 shelf_static。LocalWebServer 负责目录校验、监听、端口重试、readiness、静态资源和可选 history 回退，不依赖 Flutter、WebView、Riverpod 或 get_it。PortStore 保存成功端口，WebStateStore 接受宿主提供的加密持久化回调。
 
 宿主 DesktopRuntime 组合 WebView2 初始化与 LocalWebServer。服务启动后，将 index.html 的 HTTP URI 交给 WebView 传输模块，业务模块只使用原有 JS ↔ Flutter 协议，不感知 shelf。
 
@@ -10,7 +10,7 @@
 flowchart LR
   Dev[开发页目录 / WEB_ROOT / 内置目录] --> Runtime[宿主 DesktopRuntime]
   Runtime --> Server[LocalWebServer: shelf + shelf_static]
-  Server --> HTTP[127.0.0.1:随机端口/index.html]
+  Server --> HTTP[localhost:历史端口或递增端口/interpreter]
   HTTP --> WebView[WebView]
   WebView --> Bridge[原有双向桥接]
 ```
@@ -30,7 +30,9 @@ flutter run -d windows --dart-define=WEB_ROOT=C:/web-demo
 flutter run -d windows --dart-define=SKIP_DEV_PAGE=true --dart-define=WEB_ROOT=C:/web-demo
 ```
 
-优先级：开发页输入目录 > WEB_ROOT > exe 同目录下 data/flutter_assets/assets/web。Release/Profile 不显示开发页，也通过此静态服务加载默认打包目录。发布仍须分发整个 runner/Release 目录；不设置 WEB_ROOT 时无需源码绝对路径。每个窗口/engine 启动自己的随机端口服务，避免端口冲突。
+优先级：开发页输入目录 > WEB_ROOT > 当前模式的内置业务资源。业务资源位于 exe 同目录下 data/flutter_assets/assets/web/debug 或 release；Debug 缺少业务资源时回退到原 assets/web demo，USE_BUNDLED_DEMO=true 可显式选 demo。Release/Profile 缺少业务资源时明确失败。发布仍须分发整个 runner/Release 目录。
+
+主 engine 的 WebRuntimeHost 管理进程内服务；同一资源的业务副窗口通过原生 interpreter/web_runtime 通道获取同一实际 URI，不重复监听。Release 首次候选 8081，Debug 首次候选 18081，后续优先使用该 profile 保存的成功端口，仅遇占用递增；成功监听一直保留到应用退出。业务入口为 /interpreter，demo 和普通外部目录入口仍是 /index.html。
 
 模块 API：
 ```dart
@@ -41,13 +43,17 @@ final page = origin.resolve('index.html');
 await server.stop();
 ```
 
-目录要求存在且含 index.html。支持 HTML 相对 CSS/JS/图片、子目录默认文档、正确 MIME 和缺失资源 404；不提供 SPA history 回退、后端接口代理或脚本执行。HTML 若需要原生桥接，应自行加载 bridge.js 并使用 window.interpreter，服务不会向用户 HTML 自动注入业务 SDK。
+目录要求存在且含 index.html。支持 HTML 相对 CSS/JS/图片、子目录默认文档、正确 MIME 和缺失资源 404。内置业务资源启用 history 回退：已知 Vue 路由的 GET/HEAD HTML 导航返回首页；缺失资源、API 与未知路径仍返回 404。不提供后端代理或服务端脚本执行。业务构建采用 history 路由与 Vite base=/，由宿主命令参数提供，不修改 Web 源码。
 
 ## 边界与生命周期
 
-服务仅绑定 IPv4 127.0.0.1，不监听外部网卡。shelf_static 设置 serveFilesOutsidePath=false；响应设置 no-store 和 nosniff，便于本地文件调试。WebView 顶层导航仅允许当前服务的 scheme/host/port，拒绝其他 origin。请指定实际网页目录，服务会读取该目录内的静态资源。
+宿主服务使用 localhost，绑定 IPv4 127.0.0.1 和系统支持的 IPv6 ::1，不监听外部网卡。任何一侧冲突都释放本轮监听后递增；系统明确不支持 IPv6 时允许 IPv4-only，并校验 localhost readiness。底层 API 仍兼容默认 port:0、IPv4-only 用法。shelf_static 设置 serveFilesOutsidePath=false；响应设置 no-store 和 nosniff。WebView 顶层导航仅允许当前服务的 scheme/host/port。
 
-关闭主窗口到托盘不会停止服务；恢复窗口使用同一服务和 JS 会话。关闭副窗口会停止它自己的服务；托盘退出卸载各窗口 UI 后关闭相应 HTTP 监听，再结束 engine。stop 可重复调用，并发调用共享同一个完成结果，所有调用方都在端口释放后继续；启动中再次 start 会拒绝，stop 会等待正在进行的绑定完成后释放端口。启动失败后仍可停止并重试启动。
+关闭主窗口到托盘不会停止服务；恢复窗口使用同一服务和 JS 会话。关闭副窗口不停止共享服务；应用退出时主 engine 关闭其全部服务。stop 可重复调用，并发调用共享同一个完成结果；等待启动完成或取消并释放端口后返回。现有原生主窗口异常销毁会同时卸载副窗口，托盘重建主窗口时重新初始化运行时，不宣称存活副窗口能够无缝迁移。
+
+业务 HTML 响应在首个 Web 模块前加入宿主 localStorage 兼容脚本，使用 Windows DPAPI 加密保存状态，端口变化时先恢复再执行模块。初始导航由宿主携带本轮随机会话参数，响应设置 HttpOnly/SameSite cookie，脚本在模块启动前清除地址栏中的内部参数；后续刷新由 cookie 识别会话。匿名 HTTP 请求不能读取包含状态的业务 HTML，readiness 标识与状态访问凭据分离。setItem/removeItem/clear 以同步请求按键提交变更，不等待退出才保存；写失败向调用方抛错，不默默丢失凭据。此兼容方式包含同步 I/O 成本，不迁移 IndexedDB，也不拦截 localStorage 属性赋值。远程 URL、demo、外部目录不会注入该脚本。Web 仓库本身不增加或修改文件。
+
+构建使用方式见 [Web 内置资源构建](web-bundling.md)，完整设计见 [方案文档](web-assets-build-and-local-serving-plan.md)。
 
 ## 验证
 

@@ -1,5 +1,17 @@
 # 在线页面麦克风权限与刷新
 
+## 页面右键菜单（2026-11-16）
+
+仅 Debug 的主窗口和业务副窗口提供“刷新”“返回”“查看日志”右键菜单；Release 不显示宿主右键菜单，也关闭浏览器和页面自定义菜单。没有历史记录时返回置灰；刷新读取当前 WebView URL，保留当前路由、query 和 hash，返回调用当前 WebView 的历史后退。“查看日志”使用现有独立日志窗口服务，不依赖页面是否能后退。菜单文案随宿主语言切换，已覆盖现有九种语言。
+
+打包的 Debug 应用通过 PACKAGED_APP=true 隐藏宿主顶部调试工具栏和底部 JS 调用状态栏，WebView 占满可用区域。查看日志入口移到页面右键菜单；本地开发启动保留原工具栏供联调。模块通过回调连接日志服务，不直接依赖 Windows 通道；日志窗口打开失败时显示提示。
+
+实现位于 `modules/webview/lib/src/web_context_menu.dart`：Flutter 捕获鼠标右键，在页面位置显示菜单；InAppWebView 的 disableContextMenu=true 关闭浏览器默认菜单，document-start 注入脚本抑制页面自定义菜单。没有改动 Web 仓库源码。菜单项、禁用历史、刷新/返回动作与普通左键行为由 Widget 测试覆盖，原 WebView 会话/刷新回归继续通过。
+
+网页 contextmenu 同时通过内部 `__interpreterContextMenu` handler 通知宿主，可在 WebView 接管鼠标输入时触发菜单，与 Flutter 指针入口共用弹窗并去重。两个入口均受 kDebugMode 限制；Release 页面事件不向宿主转发，宿主 handler 也拒绝直接调用。坐标、当前文档、控制器和同源校验通过后才显示。测试覆盖不经过 Flutter 指针的页面事件、Release 禁用、无效坐标和其他来源拒绝。
+
+布局采用紧凑的 Windows 桌面菜单样式：左侧 16 像素图标、Segoe UI 字体、32 像素菜单行、细边框与浅阴影，支持亮/暗主题及窗口边缘避让。返回同时检查原生 canGoBack 和真实历史的前一项，排除初始化空白页及宿主不允许加载的来源；不以 JS history.length 判断。菜单打开期间监听 HistoryChanged、页面开始和完成加载事件，重新检查返回状态；丢弃旧查询结果，点击前再次核验。相关菜单、历史与平台通道回归共 7 项通过。
+
 更新：2026-11-12。当前桌面宿主仅支持 Windows / WebView2。已实现宿主授权弹窗、Windows 设备访问状态查询、系统设置入口，以及导航/销毁/超时后的拒绝处理。不支持的宿主平台返回拒绝。
 
 授权弹窗文案集中在 `modules/localization/lib/i18n/*.i18n.json` 的 `microphonePermission` 分组，已覆盖现有 9 种语言。请求来源使用 `$origin` 插值；弹窗打开期间切换语言会更新文案并保留待决请求。Web demo 原有文案继续使用 localization 的 `web` 分组。

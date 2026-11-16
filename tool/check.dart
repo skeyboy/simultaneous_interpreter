@@ -17,11 +17,28 @@ Future<void> main() async {
     (flutter, ['test', '--no-pub'], '$root/modules/shortcuts'),
     (flutter, ['test', '--no-pub'], '$root/apps/desktop'),
     ('node', ['tool/test_bridge.cjs'], root),
+    ('node', ['tool/test_web_assets.cjs'], root),
+    ('node', ['tool/test_web_build_cache.cjs'], root),
+    ('node', ['tool/test_web_cache_integration.cjs'], root),
+    ('node', ['tool/test_web_context_menu.cjs'], root),
+    ('node', ['tool/test_pe_dependencies.cjs'], root),
     ('node', ['tool/test_window_drag.cjs'], root),
     ('node', ['tool/test_microphone_demo.cjs'], root),
     ('node', ['tool/test_shortcut_demo.cjs'], root),
     ('node', ['tool/test_shortcuts.cjs'], root),
     ('node', ['tool/test_web_shortcut_demo.cjs'], root),
+    if (Platform.isWindows)
+      (
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          'tool/test_universal_payload.ps1',
+        ],
+        root,
+      ),
     if (Platform.isWindows)
       (
         'powershell.exe',
@@ -43,6 +60,18 @@ Future<void> main() async {
           'Bypass',
           '-File',
           'tool/test_inno_setup.ps1',
+        ],
+        root,
+      ),
+    if (Platform.isWindows)
+      (
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          'tool/test_build_performance.ps1',
         ],
         root,
       ),

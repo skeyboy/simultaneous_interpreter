@@ -1,0 +1,13 @@
+{
+  "resourceSha256": "d067f861d945fef5b9bbb4cf057efef5f202080e683fa88c50614779b8a7e0b9",
+  "fileCount": 250,
+  "version": "0.1.0+8",
+  "coldWarmByteIdentical": false,
+  "webCommit": "608e90fee13e90761a9dbdd4207b59b82bfe85ff",
+  "warmFastByteIdentical": true,
+  "coldWarmDifferences": [
+    "simultaneous-interpreter-0.1.0+8-windows-arm64-release/data/flutter_assets/assets/web/release/web-build.json"
+  ],
+  "architecture": "arm64",
+  "passed": true
+}

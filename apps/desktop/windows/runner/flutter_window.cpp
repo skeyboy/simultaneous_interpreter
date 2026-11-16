@@ -5,6 +5,8 @@
 
 #include "flutter/generated_plugin_registrant.h"
 
+const std::wstring& InterpreterInstanceIdentity();
+
 FlutterWindow::FlutterWindow(const flutter::DartProject& project, FlutterWindow* root, flutter::EncodableValue data)
     : root_(root ? root : this), initial_data_(std::move(data)), project_(project) {}
 
@@ -37,6 +39,8 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   ConfigureWindowChannel();
+  ConfigureWebRuntimeChannel();
+  if (root_ == this) ::SetPropW(GetHandle(), InterpreterInstanceIdentity().c_str(), reinterpret_cast<HANDLE>(1));
   ConfigureShortcutChannel();
   if (root_ == this && !tray_) {
     tray_ = std::make_unique<TrayIcon>([this]() { RestoreFromTray(); }, [this]() {
@@ -92,6 +96,7 @@ void FlutterWindow::OnDestroy() {
   web_shortcuts_.reset();
   shortcut_channel_ = nullptr;
   window_channel_ = nullptr;
+  web_runtime_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -104,6 +109,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_APP + 73 && root_ == this) {
+    RestoreFromTray();
+    return 0;
+  }
   // Own both title-bar/Alt+F4 and posted close paths before engine delegates.
   if (message == WebShortcutHook::kFired) {
     flutter::EncodableMap event;

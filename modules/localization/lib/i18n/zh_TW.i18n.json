@@ -17,7 +17,9 @@
   },
   "common": {
     "openLogs": "檢視記錄",
-    "languageToggle": "中文 / English"
+    "languageToggle": "中文 / English",
+    "refreshPage": "重新整理",
+    "goBack": "返回"
   },
   "developer": {
     "title": "譯員同傳 · 開發啟動頁",

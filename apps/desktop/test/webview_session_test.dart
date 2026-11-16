@@ -9,6 +9,7 @@ import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
 import 'package:interpreter_webview/interpreter_webview.dart';
+import 'package:interpreter_webview/src/web_context_menu.dart';
 import 'package:interpreter_localization/interpreter_localization.dart';
 
 void main() {
@@ -32,6 +33,9 @@ void main() {
       var creations = 0;
       final creationArguments = <Map>[];
       var failRefresh = false;
+      var nativeCanBack = false;
+      Map<String, Object?>? nativeHistory;
+      var nativeBackCalls = 0;
       String? systemMicrophoneStatus = 'allowed';
       var settingsOpened = 0;
       final savedMicrophoneGrants = <String>{};
@@ -85,6 +89,12 @@ void main() {
             urlReads++;
             if (pendingUrl != null) return pendingUrl.future;
             return currentUrl;
+          }
+          if (call.method == 'canGoBack') return nativeCanBack;
+          if (call.method == 'getCopyBackForwardList') return nativeHistory;
+          if (call.method == 'goBack') {
+            nativeBackCalls++;
+            return null;
           }
           if (call.method == 'loadUrl') {
             refreshes++;
@@ -172,12 +182,78 @@ void main() {
       );
       await tester.pumpAndSettle();
       if (Platform.isWindows) {
+        expect(
+          creationArguments.single['initialSettings']['disableContextMenu'],
+          true,
+        );
         expect(creationArguments.single['initialUrlRequest'], isNull);
         expect(creationArguments.single['initialFile'], isNull);
         expect(loadedUrls, ['https://example.com/start']);
+        // DOM events must open the same host menu without a Flutter pointer
+        // event. This path is registered regardless of Debug/Release.
+        await event('onCallJsHandler', {
+          'handlerName': webContextMenuHandlerName,
+          'args': jsonEncode([
+            {'x': 100, 'y': 100},
+          ]),
+        });
+        final menuEntries = find.byWidgetPredicate(
+          (widget) => widget is PopupMenuItem,
+        );
+        expect(menuEntries, findsNWidgets(2));
+        expect(find.text('刷新'), findsOneWidget);
+        expect(find.text('返回'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(menuEntries, findsNothing);
+        await event('onCallJsHandler', {
+          'handlerName': webContextMenuHandlerName,
+          'args': jsonEncode([
+            {'x': -1, 'y': 100},
+          ]),
+        });
+        expect(menuEntries, findsNothing);
+        currentUrl = 'https://untrusted.example/';
+        await event('onCallJsHandler', {
+          'handlerName': webContextMenuHandlerName,
+          'args': jsonEncode([
+            {'x': 100, 'y': 100},
+          ]),
+        });
+        expect(menuEntries, findsNothing);
+        currentUrl = 'https://example.com/start';
         refreshes = 0;
         loadedUrls.clear();
       }
+      final menu = tester.widget<WebContextMenu>(find.byType(WebContextMenu));
+      nativeCanBack = true;
+      nativeHistory = {
+        'currentIndex': 1,
+        'list': [
+          {'url': 'about:blank', 'index': 0},
+          {'url': 'https://example.com/start', 'index': 1},
+        ],
+      };
+      await tester.runAsync(() async {
+        expect(await menu.canGoBack(), false);
+      });
+      nativeHistory = {
+        'currentIndex': 1,
+        'list': [
+          {'url': 'https://example.com/previous', 'index': 0},
+          {'url': 'https://example.com/start', 'index': 1},
+        ],
+      };
+      await tester.runAsync(() async {
+        expect(await menu.canGoBack(), true);
+        await menu.onBack();
+        expect(nativeBackCalls, 1);
+        nativeCanBack = false;
+        expect(await menu.canGoBack(), false);
+        await menu.onBack();
+        expect(nativeBackCalls, 1);
+      });
+      nativeHistory = null;
       final userScripts =
           creationArguments.single['initialUserScripts'] as List;
       final environmentScripts = userScripts

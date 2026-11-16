@@ -1,0 +1,22 @@
+# Called only for missing/version-changed dependency outputs in this build tree.
+cmake_minimum_required(VERSION 3.14)
+set(allowed_packages Microsoft.Windows.ImplementationLibrary Microsoft.Web.WebView2 nlohmann.json)
+if(NOT PACKAGE IN_LIST allowed_packages)
+  message(FATAL_ERROR "Unexpected managed NuGet package")
+endif()
+get_filename_component(root "${PACKAGES_ROOT}" ABSOLUTE)
+get_filename_component(directory "${root}/${PACKAGE}" ABSOLUTE)
+get_filename_component(parent "${directory}" DIRECTORY)
+if(NOT parent STREQUAL root)
+  message(FATAL_ERROR "NuGet restore directory escaped the packages root")
+endif()
+# nuget install can report 'already installed' even if individual files were
+# deleted. Remove only the selected managed package before restoring it.
+if(EXISTS "${directory}" AND (NOT EXISTS "${directory}/${HEADER}" OR NOT EXISTS "${directory}/build/native/${PACKAGE}.targets" OR NOT EXISTS "${STAMP}"))
+  file(REMOVE_RECURSE "${directory}")
+endif()
+execute_process(COMMAND "${NUGET}" install "${PACKAGE}" -Version "${VERSION}" -ExcludeVersion -OutputDirectory "${root}" RESULT_VARIABLE code)
+if(NOT code EQUAL 0 OR NOT EXISTS "${directory}/${HEADER}" OR NOT EXISTS "${directory}/build/native/${PACKAGE}.targets")
+  message(FATAL_ERROR "NuGet restore failed for ${PACKAGE}")
+endif()
+file(TOUCH "${STAMP}")

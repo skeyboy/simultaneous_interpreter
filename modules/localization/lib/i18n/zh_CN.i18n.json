@@ -17,7 +17,9 @@
   },
   "common": {
     "openLogs": "查看日志",
-    "languageToggle": "中文 / English"
+    "languageToggle": "中文 / English",
+    "refreshPage": "刷新",
+    "goBack": "返回"
   },
   "developer": {
     "title": "译员同传 · 开发启动页",

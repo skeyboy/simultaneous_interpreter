@@ -1,0 +1,46 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const dart = fs.readFileSync('modules/webview/lib/src/web_background_script.dart', 'utf8');
+const source = dart.match(/const webBackgroundScript = r'''([\s\S]*?)''';/)[1];
+const listeners = new Map();
+const calls = [];
+let mutation;
+const body = {backgroundColor: 'rgb(27, 29, 41)'};
+const styles = [];
+const rootStyle = {getPropertyValue(name) { return this[name] || ''; }, setProperty(name, value) { this[name] = value; }};
+const document = {body: null, documentElement: {style: rootStyle, appendChild(style) { styles.push(style); }},
+  createElement() { return {}; }, addEventListener(name, fn) { listeners.set(name, fn); }};
+const window = {addEventListener(name, fn) { listeners.set(name, fn); }};
+window.top = window;
+const context = {window, document, getComputedStyle: e => e,
+  MutationObserver: class { constructor(fn) { mutation = fn; } observe() {} }};
+vm.runInNewContext(source, context);
+document.body = body;
+listeners.get('DOMContentLoaded')(); // Bridge can be injected after DOM readiness.
+assert.equal(calls.length, 0);
+window.flutter_inappwebview = {callHandler: (...args) => { calls.push(args); return Promise.resolve(null); }};
+listeners.get('flutterInAppWebViewPlatformReady')();
+assert.deepEqual(calls, [['__interpreterWebBackground', 0x1b1d29]]);
+assert.equal(document.documentElement.style.backgroundColor, 'rgb(27, 29, 41)');
+assert.equal(document.documentElement.style.colorScheme, 'dark');
+assert.equal(rootStyle.getPropertyValue('--interpreter-scrollbar-thumb'), '#9ca3af');
+assert.match(styles[0].textContent, /#contain\.contain\{height:100vh!important;height:100dvh!important;/);
+mutation();
+listeners.get('load')();
+assert.equal(calls.length, 1, 'Resize/unrelated mutations must not rebuild Flutter');
+body.backgroundColor = 'rgb(255, 255, 255)';
+mutation();
+assert.deepEqual(calls[1], ['__interpreterWebBackground', 0xffffff]);
+assert.equal(document.documentElement.style.colorScheme, 'light');
+assert.equal(rootStyle.getPropertyValue('--interpreter-scrollbar-thumb'), '#64748b');
+body.backgroundColor = 'rgba(0, 0, 0, 0)';
+mutation();
+assert.equal(calls.length, 2, 'Transparent pages must retain the host fallback');
+document.body = {backgroundColor: 'rgb(27, 29, 41)'};
+mutation();
+assert.deepEqual(calls[2], ['__interpreterWebBackground', 0x1b1d29]);
+vm.runInNewContext(source, context);
+assert.equal(calls.length, 3, 'Reinjection must not duplicate observers');
+assert.equal(styles.length, 1, 'Style is installed once per document');
+console.log('Web background passed: DOM/bridge order, dark/light, transparency, body replacement and deduplication');

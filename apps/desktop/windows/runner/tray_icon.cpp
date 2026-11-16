@@ -39,7 +39,9 @@ bool TrayIcon::Initialize() {
   data.uID = 1;
   data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
   data.uCallbackMessage = kCallback;
-  data.hIcon = ::LoadIconW(::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON));
+  data.hIcon = static_cast<HICON>(::LoadImageW(
+      ::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_TRAY_ICON), IMAGE_ICON,
+      ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), LR_SHARED));
   wcsncpy_s(data.szTip, title_.c_str(), _TRUNCATE);
   available_ = ::Shell_NotifyIconW(NIM_ADD, &data) != FALSE;
   if (available_) {

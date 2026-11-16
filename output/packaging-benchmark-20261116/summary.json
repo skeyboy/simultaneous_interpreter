@@ -1,0 +1,153 @@
+{
+  "version": "0.1.0+8",
+  "architecture": "arm64",
+  "webCommit": "608e90fee13e90761a9dbdd4207b59b82bfe85ff",
+  "offline": true,
+  "cacheSpeedup": 1.716,
+  "cacheSavedPercent": 41.72,
+  "runs": [
+    {
+      "name": "cold",
+      "wallSeconds": 332.08,
+      "timing": {
+        "phases": [
+          {
+            "name": "web",
+            "seconds": 113.321
+          },
+          {
+            "name": "pub-get",
+            "seconds": 3.908
+          },
+          {
+            "name": "code-generation",
+            "seconds": 48.454
+          },
+          {
+            "name": "flutter-windows",
+            "seconds": 85.596
+          },
+          {
+            "name": "validate-binary-and-web",
+            "seconds": 1.845
+          },
+          {
+            "name": "stage-and-runtime",
+            "seconds": 4.631
+          },
+          {
+            "name": "webview-bootstrapper",
+            "seconds": 0.195
+          },
+          {
+            "name": "inno-setup",
+            "seconds": 70.484
+          },
+          {
+            "name": "portable-zip",
+            "seconds": 3.268
+          },
+          {
+            "name": "finalize",
+            "seconds": 0.171
+          }
+        ],
+        "buildOnly": false,
+        "success": true,
+        "compression": "release",
+        "totalSeconds": 331.915
+      },
+      "directory": "C:\\si-web-serving\\build\\packaging-benchmark-final-20261116\\cold"
+    },
+    {
+      "name": "warm",
+      "wallSeconds": 193.524,
+      "timing": {
+        "phases": [
+          {
+            "name": "web",
+            "seconds": 5.916
+          },
+          {
+            "name": "pub-get",
+            "seconds": 4.841
+          },
+          {
+            "name": "code-generation",
+            "seconds": 42.582
+          },
+          {
+            "name": "flutter-windows",
+            "seconds": 64.575
+          },
+          {
+            "name": "validate-binary-and-web",
+            "seconds": 1.513
+          },
+          {
+            "name": "stage-and-runtime",
+            "seconds": 2.39
+          },
+          {
+            "name": "webview-bootstrapper",
+            "seconds": 0.04
+          },
+          {
+            "name": "inno-setup",
+            "seconds": 65.885
+          },
+          {
+            "name": "portable-zip",
+            "seconds": 5.43
+          },
+          {
+            "name": "finalize",
+            "seconds": 0.169
+          }
+        ],
+        "buildOnly": false,
+        "success": true,
+        "compression": "release",
+        "totalSeconds": 193.366
+      },
+      "directory": "C:\\si-web-serving\\build\\packaging-benchmark-final-20261116\\warm"
+    },
+    {
+      "name": "fast",
+      "wallSeconds": 36.6,
+      "timing": {
+        "phases": [
+          {
+            "name": "validate-binary-and-web",
+            "seconds": 1.205
+          },
+          {
+            "name": "stage-and-runtime",
+            "seconds": 2.833
+          },
+          {
+            "name": "webview-bootstrapper",
+            "seconds": 0.059
+          },
+          {
+            "name": "inno-setup",
+            "seconds": 24.531
+          },
+          {
+            "name": "portable-zip",
+            "seconds": 6.986
+          },
+          {
+            "name": "finalize",
+            "seconds": 0.671
+          }
+        ],
+        "buildOnly": false,
+        "success": true,
+        "compression": "fast",
+        "totalSeconds": 36.309
+      },
+      "directory": "C:\\si-web-serving\\build\\packaging-benchmark-final-20261116\\fast"
+    }
+  ]
+}

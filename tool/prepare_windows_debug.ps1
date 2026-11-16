@@ -12,11 +12,21 @@ if ([IO.DriveInfo]::new($destinationPath.Substring(0, 3)).DriveType -eq [IO.Driv
 if (-not (Test-Path (Join-Path $source 'apps/desktop/pubspec.yaml'))) {
     throw 'The source is not the simultaneous_interpreter workspace.'
 }
+$lockDirectory = Join-Path $destinationPath 'build/web-locks'
+New-Item -ItemType Directory -Force $lockDirectory | Out-Null
+$syncLock = [IO.File]::Open((Join-Path $lockDirectory 'desktop.package.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+try {
 if ($source.TrimEnd('\') -ine $destinationPath) {
     # Copy source only; never overwrite local build caches or delete destination files.
     New-Item -ItemType Directory -Force -Path $destinationPath | Out-Null
-    & robocopy $source $destinationPath /E /XJ /R:1 /W:1 /NFL /NDL /NJH /NJS /XD .git .dart_tool build dist ephemeral .plugin_symlinks /XF .flutter-plugins-dependencies
+    & robocopy $source $destinationPath /E /XJ /R:1 /W:1 /NFL /NDL /NJH /NJS /XD .git .dart_tool build dist ephemeral .plugin_symlinks node_modules (Join-Path $source 'web') (Join-Path $source 'apps/desktop/assets/web/debug') (Join-Path $source 'apps/desktop/assets/web/release') /XF .git .flutter-plugins-dependencies
     if ($LASTEXITCODE -ge 8) { throw "Source sync failed: robocopy exit $LASTEXITCODE" }
+    $sourceBranch = & git -c 'safe.directory=*' -C $source branch --show-current
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot determine source Git branch.' }
+    $sourceCommit = & git -c 'safe.directory=*' -C $source rev-parse HEAD
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot determine source Git commit.' }
+    @{ appBranch = $sourceBranch; appCommit = $sourceCommit; webRepository = (Join-Path $source 'web/conference-translation-control') } |
+        ConvertTo-Json | Set-Content -LiteralPath (Join-Path $destinationPath 'build-source-context.json') -Encoding utf8
 }
 $nugetDirectory = Join-Path $env:USERPROFILE 'Documents/developments/nuget'
 if (Test-Path (Join-Path $nugetDirectory 'nuget.exe')) {
@@ -39,5 +49,6 @@ try {
 } finally { Pop-Location }
 Write-Host "Windows debug workspace ready: $destinationPath"
 Write-Host 'For working breakpoints and hot reload, open windows-local.code-workspace and edit the local files.'
+} finally { $syncLock.Dispose() }
 
 

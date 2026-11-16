@@ -1,0 +1,5 @@
+[submodule "web/conference-translation-control"]
+	path = web/conference-translation-control
+	url = https://github.com/ttsszzyy/conference-translation-control.git
+	branch = test_yz_2.3.8
+	ignore = all

@@ -1,13 +1,45 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <fstream>
+#include <filesystem>
 
 #include "flutter_window.h"
 #include "utils.h"
 #include "tray_smoke_test.h"
 
+namespace { std::wstring instance_identity; }
+const std::wstring& InterpreterInstanceIdentity() { return instance_identity; }
+
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  wchar_t executable[MAX_PATH]{};
+  ::GetModuleFileNameW(nullptr, executable, MAX_PATH);
+  std::string profile;
+  std::ifstream profile_file(std::filesystem::path(executable).parent_path() / "runtime-profile.txt");
+  std::getline(profile_file, profile);
+  if (profile.empty() || profile.size() > 80 || profile.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") != std::string::npos) profile = "default";
+#ifndef NDEBUG
+  const std::wstring mode = L"debug-";
+#else
+  const std::wstring mode = L"release-";
+#endif
+  const std::wstring identity = L"SimultaneousInterpreter-" + mode + std::wstring(profile.begin(), profile.end());
+  instance_identity = identity;
+  const HANDLE instance_mutex = ::CreateMutexW(nullptr, FALSE, (L"Local\\" + identity).c_str());
+  if (!instance_mutex) return EXIT_FAILURE;
+  if (::GetLastError() == ERROR_ALREADY_EXISTS) {
+    ::EnumWindows([](HWND hwnd, LPARAM parameter) -> BOOL {
+      const auto* key = reinterpret_cast<const std::wstring*>(parameter);
+      if (!::GetPropW(hwnd, key->c_str())) return TRUE;
+      DWORD pid = 0; ::GetWindowThreadProcessId(hwnd, &pid);
+      ::AllowSetForegroundWindow(pid);
+      ::PostMessageW(hwnd, WM_APP + 73, 0, 0);
+      return FALSE;
+    }, reinterpret_cast<LPARAM>(&identity));
+    ::CloseHandle(instance_mutex);
+    return EXIT_SUCCESS;
+  }
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
@@ -55,5 +87,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   ::CoUninitialize();
+  ::CloseHandle(instance_mutex);
   return EXIT_SUCCESS;
 }

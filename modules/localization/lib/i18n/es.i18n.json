@@ -17,7 +17,9 @@
   },
   "common": {
     "openLogs": "Ver registros",
-    "languageToggle": "中文 / English"
+    "languageToggle": "中文 / English",
+    "refreshPage": "Actualizar",
+    "goBack": "Atrás"
   },
   "developer": {
     "title": "Intérprete simultáneo · Inicio de desarrollo",

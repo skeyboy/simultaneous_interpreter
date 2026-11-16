@@ -3,6 +3,27 @@ import 'package:interpreter_webview/interpreter_webview.dart';
 
 void main() {
   test(
+    'viewport reads follow the document and reject reads after navigation',
+    () async {
+      var width = 880;
+      var reads = 0;
+      final session = WebBridgeSession(
+        ({required key, dynamic data}) async => null,
+        readViewport: () async {
+          reads++;
+          return {'width': width, 'height': 683};
+        },
+      );
+      expect(await session.readViewport(), {'width': 880, 'height': 683});
+      width = 360;
+      expect(await session.readViewport(), {'width': 360, 'height': 683});
+      session.invalidate();
+      await expectLater(session.readViewport(), throwsStateError);
+      expect(reads, 2);
+    },
+  );
+
+  test(
     'function calls preserve positional JSON arguments and reject stale use',
     () async {
       String? called;

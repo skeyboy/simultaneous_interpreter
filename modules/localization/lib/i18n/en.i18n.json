@@ -17,7 +17,9 @@
   },
   "common": {
     "openLogs": "View logs",
-    "languageToggle": "中文 / English"
+    "languageToggle": "中文 / English",
+    "refreshPage": "Refresh",
+    "goBack": "Back"
   },
   "developer": {
     "title": "Simultaneous Interpreter · Developer start",

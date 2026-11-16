@@ -1,4 +1,22 @@
+#ifndef CompressionMethod
+  #define CompressionMethod "lzma2/ultra64"
+#endif
 ; Compiled by tool/package_windows.ps1 with Inno Setup 6.3+.
+#ifndef BuildMode
+  #define BuildMode "release"
+#endif
+#if BuildMode == "debug"
+  #define ProductTitle "译员同传 Debug"
+  #define ProductFolder "SimultaneousInterpreterDebug"
+  #define ProductAppId "50F8771A-88BB-4DCD-957F-7BDA23FB7214"
+#else
+  #define ProductTitle "译员同传"
+  #define ProductFolder "SimultaneousInterpreter"
+  #define ProductAppId "B5B871AF-9EBF-4D87-8C3B-59DCBBD36BC0"
+#endif
+#ifndef AppIconSource
+  #define AppIconSource SourcePath + "..\..\apps\desktop\windows\runner\resources\app_icon.ico"
+#endif
 #if TargetArchitecture == "arm64"
   #define AllowedArchitecture "arm64"
   #define MinimumWindows "10.0.22000"
@@ -13,13 +31,13 @@
 #endif
 
 [Setup]
-AppId={{B5B871AF-9EBF-4D87-8C3B-59DCBBD36BC0}
-AppName=译员同传
+AppId={{{#ProductAppId}}
+AppName={#ProductTitle}
 AppVersion={#AppVersion}
-AppVerName=译员同传 {#AppVersion}
+AppVerName={#ProductTitle} {#AppVersion} ({#BuildMode})
 VersionInfoVersion={#AppVersion}.{#BuildNumber}
-DefaultDirName={localappdata}\Programs\SimultaneousInterpreter
-DefaultGroupName=译员同传
+DefaultDirName={localappdata}\Programs\{#ProductFolder}
+DefaultGroupName={#ProductTitle}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed={#AllowedArchitecture}
@@ -27,14 +45,15 @@ ArchitecturesInstallIn64BitMode={#AllowedArchitecture}
 MinVersion={#MinimumWindows}
 OutputDir={#OutputDir}
 OutputBaseFilename={#PackageName}-setup
-SetupIconFile={#SourcePath}..\..\apps\desktop\windows\runner\resources\app_icon.ico
+SetupIconFile={#AppIconSource}
 #if TargetArchitecture == "universal"
 UninstallDisplayIcon={app}\bin\{code:InstalledArchitecture}\simultaneous_interpreter.exe
 #else
 UninstallDisplayIcon={app}\simultaneous_interpreter.exe
 #endif
-Compression=lzma2
+Compression={#CompressionMethod}
 SolidCompression=yes
+MergeDuplicateFiles=yes
 WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
@@ -47,20 +66,34 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Files]
 #if TargetArchitecture == "universal"
+#ifdef UniversalFilesInclude
+; Content-identical files share a source but retain every destination/path.
+#include UniversalFilesInclude
+#else
 Source: "{#X64SourceDir}\*"; DestDir: "{app}\bin\x64"; Check: not IsArm64; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Arm64SourceDir}\*"; DestDir: "{app}\bin\arm64"; Check: IsArm64; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 #else
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #endif
 Source: "{#WebViewBootstrapper}"; Flags: dontcopy
 
+[InstallDelete]
+; Generated Web resources must be replaced as a set during upgrades as well.
+#if TargetArchitecture == "universal"
+Type: filesandordirs; Name: "{app}\bin\x64\data\flutter_assets\assets\web"; Check: not IsArm64
+Type: filesandordirs; Name: "{app}\bin\arm64\data\flutter_assets\assets\web"; Check: IsArm64
+#else
+Type: filesandordirs; Name: "{app}\data\flutter_assets\assets\web"
+#endif
+
 [Icons]
 #if TargetArchitecture == "universal"
-Name: "{autoprograms}\译员同传"; Filename: "{app}\bin\{code:InstalledArchitecture}\simultaneous_interpreter.exe"; WorkingDir: "{app}\bin\{code:InstalledArchitecture}"
-Name: "{autodesktop}\译员同传"; Filename: "{app}\bin\{code:InstalledArchitecture}\simultaneous_interpreter.exe"; WorkingDir: "{app}\bin\{code:InstalledArchitecture}"; Tasks: desktopicon
+Name: "{autoprograms}\{#ProductTitle}"; Filename: "{app}\bin\{code:InstalledArchitecture}\simultaneous_interpreter.exe"; WorkingDir: "{app}\bin\{code:InstalledArchitecture}"
+Name: "{autodesktop}\{#ProductTitle}"; Filename: "{app}\bin\{code:InstalledArchitecture}\simultaneous_interpreter.exe"; WorkingDir: "{app}\bin\{code:InstalledArchitecture}"; Tasks: desktopicon
 #else
-Name: "{autoprograms}\译员同传"; Filename: "{app}\simultaneous_interpreter.exe"
-Name: "{autodesktop}\译员同传"; Filename: "{app}\simultaneous_interpreter.exe"; Tasks: desktopicon
+Name: "{autoprograms}\{#ProductTitle}"; Filename: "{app}\simultaneous_interpreter.exe"
+Name: "{autodesktop}\{#ProductTitle}"; Filename: "{app}\simultaneous_interpreter.exe"; Tasks: desktopicon
 #endif
 
 [Run]

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "webRepositoryUrl": "https://github.com/ttsszzyy/conference-translation-control",
+  "nodeMajor": 24,
+  "npmMajor": 11,
+  "rules": [
+    {"appBranch": "main", "appMode": "release", "webBranch": "test_yz_2.3.8", "viteMode": "production"},
+    {"appBranch": "main", "appMode": "debug", "webBranch": "test_yz_2.3.8", "viteMode": "development"},
+    {"appBranch": "gray", "appMode": "release", "webBranch": "gray", "viteMode": "gray"},
+    {"appBranch": "gray", "appMode": "debug", "webBranch": "gray", "viteMode": "gray"}
+  ]
+}

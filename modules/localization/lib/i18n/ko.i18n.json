@@ -17,7 +17,9 @@
   },
   "common": {
     "openLogs": "로그 보기",
-    "languageToggle": "中文 / English"
+    "languageToggle": "中文 / English",
+    "refreshPage": "새로고침",
+    "goBack": "뒤로"
   },
   "developer": {
     "title": "동시통역 · 개발 시작 페이지",

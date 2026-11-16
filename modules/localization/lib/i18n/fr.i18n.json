@@ -17,7 +17,9 @@
   },
   "common": {
     "openLogs": "Afficher les journaux",
-    "languageToggle": "中文 / English"
+    "languageToggle": "中文 / English",
+    "refreshPage": "Actualiser",
+    "goBack": "Retour"
   },
   "developer": {
     "title": "Interprète simultané · Démarrage développeur",

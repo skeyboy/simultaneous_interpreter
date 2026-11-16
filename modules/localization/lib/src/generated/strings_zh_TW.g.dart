@@ -82,6 +82,8 @@ class Translations$common$zh_TW extends Translations$common$en {
 	// Translations
 	@override String get openLogs => '檢視記錄';
 	@override String get languageToggle => '中文 / English';
+	@override String get refreshPage => '重新整理';
+	@override String get goBack => '返回';
 }
 
 // Path: developer
@@ -372,6 +374,8 @@ extension on TranslationsZhTw {
 			'closeConfirmation.minimizeToTray' => '最小化至系統匣',
 			'common.openLogs' => '檢視記錄',
 			'common.languageToggle' => '中文 / English',
+			'common.refreshPage' => '重新整理',
+			'common.goBack' => '返回',
 			'developer.title' => '譯員同傳 · 開發啟動頁',
 			'developer.heading' => '開發模式',
 			'developer.description' => '選擇本機 HTML 目錄，或輸入網頁 URL 開啟應用程式。',

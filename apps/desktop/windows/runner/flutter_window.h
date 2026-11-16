@@ -55,6 +55,8 @@ class FlutterWindow : public Win32Window {
   std::vector<std::unique_ptr<FlutterWindow>> children_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
   void ConfigureWindowChannel();
+  void ConfigureWebRuntimeChannel();
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> web_runtime_channel_;
   void ConfigureShortcutChannel();
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> shortcut_channel_;
   std::string shortcut_profile_;

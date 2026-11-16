@@ -1,5 +1,19 @@
 # Project-level configuration.
-cmake_minimum_required(VERSION 3.14)
+cmake_minimum_required(VERSION 3.15)
+cmake_policy(SET CMP0091 NEW)
+# Flutter writes base64 Dart defines before configuring CMake. Installed Debug
+# builds retain Dart JIT/debugging, but must not depend on the VS Debug CRT.
+set(SI_PACKAGED_APP OFF)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/flutter/ephemeral/generated_config.cmake")
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/flutter/ephemeral/generated_config.cmake" SI_FLUTTER_CONFIG)
+  string(FIND "${SI_FLUTTER_CONFIG}" "UEFDS0FHRURfQVBQPXRydWU=" SI_PACKAGED_DEFINE)
+  if(NOT SI_PACKAGED_DEFINE EQUAL -1)
+    set(SI_PACKAGED_APP ON)
+  endif()
+endif()
+if(SI_PACKAGED_APP)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+endif()
 project(simultaneous_interpreter LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
@@ -31,6 +45,12 @@ set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
 
 # Use Unicode for all projects.
 add_definitions(-DUNICODE -D_UNICODE)
+if(SI_PACKAGED_APP)
+  # Plugins can define _DEBUG themselves. /U is processed after /D by MSVC.
+  # All C++ modules must agree on the release STL/CRT ABI.
+  add_compile_options("$<$<CONFIG:Debug>:/U_DEBUG>")
+  add_compile_definitions("$<$<CONFIG:Debug>:_ITERATOR_DEBUG_LEVEL=0>")
+endif()
 
 # Compilation settings that should be applied to most targets.
 #
@@ -44,7 +64,9 @@ function(APPLY_STANDARD_SETTINGS TARGET)
   target_compile_options(${TARGET} PRIVATE /W4 /WX /wd"4100")
   target_compile_options(${TARGET} PRIVATE /EHsc)
   target_compile_definitions(${TARGET} PRIVATE "_HAS_EXCEPTIONS=0")
-  target_compile_definitions(${TARGET} PRIVATE "$<$<CONFIG:Debug>:_DEBUG>")
+  if(NOT SI_PACKAGED_APP)
+    target_compile_definitions(${TARGET} PRIVATE "$<$<CONFIG:Debug>:_DEBUG>")
+  endif()
 endfunction()
 
 # Flutter library and tool build rules.
@@ -107,6 +129,31 @@ install(CODE "
   " COMPONENT Runtime)
 install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
+
+# Business resources are disk-served and copied recursively, independently of
+# Flutter's non-recursive asset manifest. Never ship the other configuration.
+set(SI_WEB_MODE "$<IF:$<CONFIG:Debug>,debug,release>")
+set(SI_WEB_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../assets/web/${SI_WEB_MODE}")
+install(CODE "
+  set(web_source \"${SI_WEB_SOURCE}\")
+  set(web_destination \"${INSTALL_BUNDLE_DATA_DIR}/flutter_assets/assets/web\")
+  if(EXISTS \"\${web_source}/web-build.json\")
+    file(REMOVE_RECURSE \"\${web_destination}\")
+    file(MAKE_DIRECTORY \"\${web_destination}/${SI_WEB_MODE}\")
+    file(COPY \"\${web_source}/\" DESTINATION \"\${web_destination}/${SI_WEB_MODE}\")
+    file(READ \"\${web_source}/web-build.json\" web_manifest)
+    string(JSON web_profile GET \"\${web_manifest}\" runtimeProfile)
+    file(WRITE \"${CMAKE_INSTALL_PREFIX}/runtime-profile.txt\" \"\${web_profile}\")
+    file(WRITE \"${CMAKE_INSTALL_PREFIX}/app-build.json\" \"{\\\"buildMode\\\":\\\"${SI_WEB_MODE}\\\"}\")
+    if(\"${SI_WEB_MODE}\" STREQUAL \"debug\")
+      file(REMOVE \"${INSTALL_BUNDLE_DATA_DIR}/app.so\")
+    endif()
+  elseif(NOT \"${SI_WEB_MODE}\" STREQUAL \"debug\")
+    message(FATAL_ERROR \"Release Web resources missing. Use tool/package_windows.ps1\")
+  else()
+    file(REMOVE \"${CMAKE_INSTALL_PREFIX}/runtime-profile.txt\")
+  endif()
+" COMPONENT Runtime)
 
 # Install the AOT library on non-Debug builds only.
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"

@@ -27,12 +27,25 @@ if(NOT NUGET)
   message(NOTICE "Nuget is not installed! The flutter_inappwebview_windows plugin requires it. Check https://inappwebview.dev/docs/intro#setup-windows")
 endif()
 
-add_custom_target(${PROJECT_NAME}_DEPENDENCIES_DOWNLOAD ALL
-  COMMAND ${NUGET} install Microsoft.Windows.ImplementationLibrary -Version ${WIL_VERSION} -ExcludeVersion -OutputDirectory ${CMAKE_BINARY_DIR}/packages
-  COMMAND ${NUGET} install Microsoft.Web.WebView2 -Version ${WEBVIEW_VERSION} -ExcludeVersion -OutputDirectory ${CMAKE_BINARY_DIR}/packages
-  COMMAND ${NUGET} install nlohmann.json -Version ${NLOHMANN_JSON} -ExcludeVersion -OutputDirectory ${CMAKE_BINARY_DIR}/packages
-  VERBATIM
-)
+# Native dependencies are restored only when the version or required outputs
+# change. Missing headers/targets also invalidate the restore, not just a stamp.
+set(SI_NUGET_OUTPUTS)
+function(si_restore_nuget PACKAGE VERSION HEADER)
+  set(package_dir "${CMAKE_BINARY_DIR}/packages/${PACKAGE}")
+  set(stamp "${CMAKE_BINARY_DIR}/packages/${PACKAGE}-${VERSION}.stamp")
+  set(outputs "${stamp}" "${package_dir}/build/native/${PACKAGE}.targets" "${package_dir}/${HEADER}")
+  add_custom_command(OUTPUT ${outputs}
+    COMMAND ${CMAKE_COMMAND} "-DNUGET=${NUGET}" "-DPACKAGES_ROOT=${CMAKE_BINARY_DIR}/packages"
+      "-DPACKAGE=${PACKAGE}" "-DVERSION=${VERSION}" "-DHEADER=${HEADER}" "-DSTAMP=${stamp}"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/restore_nuget.cmake"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt" "${CMAKE_CURRENT_SOURCE_DIR}/restore_nuget.cmake"
+    VERBATIM)
+  set(SI_NUGET_OUTPUTS ${SI_NUGET_OUTPUTS} ${outputs} PARENT_SCOPE)
+endfunction()
+si_restore_nuget(Microsoft.Windows.ImplementationLibrary ${WIL_VERSION} "include/wil/com.h")
+si_restore_nuget(Microsoft.Web.WebView2 ${WEBVIEW_VERSION} "build/native/include/WebView2.h")
+si_restore_nuget(nlohmann.json ${NLOHMANN_JSON} "build/native/include/nlohmann/json.hpp")
+add_custom_target(${PROJECT_NAME}_DEPENDENCIES_DOWNLOAD ALL DEPENDS ${SI_NUGET_OUTPUTS})
 
 # Any new source files that you add to the plugin should be added here.
 list(APPEND PLUGIN_SOURCES
@@ -151,6 +164,7 @@ add_library(${PLUGIN_NAME} SHARED
   "flutter_inappwebview_windows_plugin_c_api.cpp"
   ${PLUGIN_SOURCES}
 )
+add_dependencies(${PLUGIN_NAME} ${PROJECT_NAME}_DEPENDENCIES_DOWNLOAD)
 
 if(NOT FLUTTER_WEBVIEW_WINDOWS_USE_TEXTURE_FALLBACK)
   message(STATUS "Building with D3D texture support.")

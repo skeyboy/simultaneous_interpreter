@@ -117,6 +117,12 @@ class Translations$common$en {
 
 	/// en: '中文 / English'
 	String get languageToggle => '中文 / English';
+
+	/// en: 'Refresh'
+	String get refreshPage => 'Refresh';
+
+	/// en: 'Back'
+	String get goBack => 'Back';
 }
 
 // Path: developer
@@ -809,6 +815,8 @@ extension on Translations {
 			'closeConfirmation.minimizeToTray' => 'Minimize to tray',
 			'common.openLogs' => 'View logs',
 			'common.languageToggle' => '中文 / English',
+			'common.refreshPage' => 'Refresh',
+			'common.goBack' => 'Back',
 			'developer.title' => 'Simultaneous Interpreter · Developer start',
 			'developer.heading' => 'Developer mode',
 			'developer.description' => 'Choose a local HTML directory or enter a web URL to open the app.',

@@ -2,6 +2,7 @@ analyzer:
   exclude:
     # Vendored upstream Dart sources are unchanged; native patch is build-tested.
     - 'third_party/**'
+    - 'web/**'
     - '**/*.g.dart'
     - '**/*.gr.dart'
     - '**/*.config.dart'

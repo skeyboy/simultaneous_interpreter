@@ -1,10 +1,15 @@
 import 'package:interpreter_logging/logging.dart';
+
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
+
 import 'dev/developer_start_page.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:interpreter_localization/interpreter_localization.dart';
+
 import '../router.dart';
 import 'close_confirmation.dart';
 
@@ -99,10 +104,32 @@ class _InterpreterAppState extends State<InterpreterApp> {
   @override
   Widget build(BuildContext context) {
     final strings = Translations.of(context);
-    final theme = ThemeData(
+    final baseTheme = ThemeData(
       brightness: Brightness.dark,
       colorSchemeSeed: const Color(0xff3158ad),
       useMaterial3: true,
+    );
+    final scheme = baseTheme.colorScheme;
+    final theme = baseTheme.copyWith(
+      scrollbarTheme: ScrollbarThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          final alpha = states.contains(WidgetState.dragged)
+              ? 0.72
+              : states.contains(WidgetState.hovered)
+              ? 0.54
+              : 0.38;
+          return scheme.onSurface.withValues(alpha: alpha);
+        }),
+        // The track belongs to its scrollable surface, not the app canvas.
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.hovered) ||
+                  states.contains(WidgetState.dragged)
+              ? scheme.onSurface.withValues(alpha: 0.06)
+              : Colors.transparent,
+        ),
+        trackBorderColor: const WidgetStatePropertyAll(Colors.transparent),
+      ),
     );
     if (!entered) {
       return MaterialApp(

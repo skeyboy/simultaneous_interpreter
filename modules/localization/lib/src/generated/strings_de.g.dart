@@ -82,6 +82,8 @@ class _Translations$common$de extends Translations$common$en {
 	// Translations
 	@override String get openLogs => 'Protokolle anzeigen';
 	@override String get languageToggle => '中文 / English';
+	@override String get refreshPage => 'Aktualisieren';
+	@override String get goBack => 'Zurück';
 }
 
 // Path: developer
@@ -372,6 +374,8 @@ extension on TranslationsDe {
 			'closeConfirmation.minimizeToTray' => 'In den Infobereich minimieren',
 			'common.openLogs' => 'Protokolle anzeigen',
 			'common.languageToggle' => '中文 / English',
+			'common.refreshPage' => 'Aktualisieren',
+			'common.goBack' => 'Zurück',
 			'developer.title' => 'Simultandolmetscher · Entwicklerstart',
 			'developer.heading' => 'Entwicklermodus',
 			'developer.description' => 'Wählen Sie ein lokales HTML-Verzeichnis oder geben Sie eine Web-URL ein, um die App zu öffnen.',

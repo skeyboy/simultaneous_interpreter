@@ -82,6 +82,8 @@ class _Translations$common$ko extends Translations$common$en {
 	// Translations
 	@override String get openLogs => '로그 보기';
 	@override String get languageToggle => '中文 / English';
+	@override String get refreshPage => '새로고침';
+	@override String get goBack => '뒤로';
 }
 
 // Path: developer
@@ -372,6 +374,8 @@ extension on TranslationsKo {
 			'closeConfirmation.minimizeToTray' => '트레이로 최소화',
 			'common.openLogs' => '로그 보기',
 			'common.languageToggle' => '中文 / English',
+			'common.refreshPage' => '새로고침',
+			'common.goBack' => '뒤로',
 			'developer.title' => '동시통역 · 개발 시작 페이지',
 			'developer.heading' => '개발 모드',
 			'developer.description' => '로컬 HTML 디렉터리를 선택하거나 웹 URL을 입력하여 앱을 여세요.',

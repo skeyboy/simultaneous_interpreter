@@ -18,11 +18,14 @@ class InterpretationPage extends ConsumerStatefulWidget {
     this.runtimeBindings,
     this.onWebSessionChanged,
     this.onDocumentSessionChanged,
+    this.showDebugChrome =
+        kDebugMode && !const bool.fromEnvironment('PACKAGED_APP'),
   });
   final BridgeRegistry Function(AppInfo, DesktopWindows)? registryFactory;
   final BridgeModuleBindings? runtimeBindings;
   final ValueChanged<WebBridgeSession?>? onWebSessionChanged;
   final ValueChanged<WebBridgeSession?>? onDocumentSessionChanged;
+  final bool showDebugChrome;
   @override
   ConsumerState<InterpretationPage> createState() => _InterpretationPageState();
 }
@@ -186,13 +189,28 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
     super.dispose();
   }
 
+  Future<void> _openLogs() async {
+    try {
+      await ref.read(desktopWindowsProvider).openLogs();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            Translations.of(context).workspace.logsFailed(error: '$error'),
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = Translations.of(context);
-    final count = ref.watch(eventCountProvider);
+    final count = widget.showDebugChrome ? ref.watch(eventCountProvider) : 0;
     return Scaffold(
       key: _workspaceBounds,
-      appBar: floating || kReleaseMode
+      appBar: floating || !widget.showDebugChrome
           ? null
           : AppBar(
               title: Text(strings.workspaceTitle),
@@ -297,7 +315,7 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
                       ),
                     ],
             ),
-      bottomNavigationBar: floating || kReleaseMode
+      bottomNavigationBar: floating || !widget.showDebugChrome
           ? null
           : Padding(
               padding: const EdgeInsets.all(8),
@@ -314,6 +332,7 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
       body: SizedBox.expand(
         key: _webViewBounds,
         child: AssetWebView(
+          onOpenLogs: _openLogs,
           onStartWindowDrag: ref.read(desktopWindowsProvider).startDragging,
           onDocumentSessionChanged: widget.onDocumentSessionChanged,
           onSessionChanged: (value) {

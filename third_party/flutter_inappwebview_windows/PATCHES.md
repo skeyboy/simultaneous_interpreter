@@ -1,5 +1,14 @@
 # Local Windows lifecycle patch
 
+## Incremental NuGet restore
+
+The dependency target previously ran three nuget processes on every default
+build. Versioned stamps, imported targets and required headers now declare the
+restore outputs, with an explicit plugin dependency. Missing output or a changed
+version restores only the selected package; restore_nuget.cmake validates the
+managed path and removes incomplete package contents before invoking NuGet, so
+its 'already installed' check cannot preserve a missing header.
+
 ## Microphone permissions and null permission replies
 
 Without an onPermissionRequest callback, Dart returns null. The upstream

@@ -82,6 +82,8 @@ class _Translations$common$ru extends Translations$common$en {
 	// Translations
 	@override String get openLogs => 'Открыть журнал';
 	@override String get languageToggle => '中文 / English';
+	@override String get refreshPage => 'Обновить';
+	@override String get goBack => 'Назад';
 }
 
 // Path: developer
@@ -372,6 +374,8 @@ extension on TranslationsRu {
 			'closeConfirmation.minimizeToTray' => 'Свернуть в трей',
 			'common.openLogs' => 'Открыть журнал',
 			'common.languageToggle' => '中文 / English',
+			'common.refreshPage' => 'Обновить',
+			'common.goBack' => 'Назад',
 			'developer.title' => 'Синхронный переводчик · Запуск для разработки',
 			'developer.heading' => 'Режим разработки',
 			'developer.description' => 'Выберите локальную папку HTML или введите веб-адрес, чтобы открыть приложение.',

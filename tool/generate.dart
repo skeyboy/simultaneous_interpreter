@@ -16,6 +16,7 @@ Future<void> main() async {
     'modules/shortcuts',
     'apps/desktop',
   ]) {
+    final watch = Stopwatch()..start();
     final process = await Process.start(
       Platform.resolvedExecutable,
       package == 'modules/localization'
@@ -25,6 +26,9 @@ Future<void> main() async {
       mode: ProcessStartMode.inheritStdio,
     );
     final code = await process.exitCode;
+    stdout.writeln(
+      '[timing] generate $package: ${watch.elapsedMilliseconds / 1000}s',
+    );
     if (code != 0) exit(code);
   }
 }

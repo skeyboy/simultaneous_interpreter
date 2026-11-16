@@ -71,6 +71,8 @@ x64 包要求 Windows 10 1809+；ARM64 包要求 Windows 11 ARM64。安装器内
 
 需要 Inno Setup 6.3+；可通过 `-IsccPath` 指定编译器，通过 `-OutputDirectory` 指定输出目录。输出名为 `dist/windows/simultaneous-interpreter-<version>+<build>-windows-universal-setup.exe` 及 SHA-256 文件。添加 `-ValidateOnly` 仅解压和校验输入，不编译安装器。脚本核对 exe 内版本、全部 exe/DLL 的 PE 架构、AOT 快照架构及必要资源，拒绝版本不一致或架构混装的输入。
 
+从 UNC 共享目录打包时，默认产物也位于该共享目录；X: 等映射盘可能在其他进程或会话中不可用。需要本机直接下载/打开的安装包时，添加 `-OutputDirectory 'C:\si-releases\20261113'`，并使用该目录下实际存在的绝对路径分享文件链接，不要将 UNC 路径替换为未验证的盘符路径。
+
 用户只需下载并运行这一个 setup.exe。安装器通过系统架构检测选择内容：Intel/AMD Windows 安装到 `{app}\bin\x64`，Windows 11 ARM64 安装到 `{app}\bin\arm64`；开始菜单、桌面快捷方式和安装后启动均指向所选版本。ARM64 系统优先原生 ARM64，不会因为安装器进程处于模拟环境而误选 x64。32 位 Windows 和 Windows 10 ARM64 不受支持。
 
 安装器沿用同一 AppId、用户安装目录及卸载入口，可覆盖升级现有安装；升级前从托盘退出应用。它内含两套程序，文件会更大，安装时仅展开所选架构。WebView2 仍在缺少 Runtime 时通过内置引导程序联网安装。CI 在两个架构都构建成功后自动执行合并，下载名为 `simultaneous-interpreter-windows-universal` 的 Artifact 即可。

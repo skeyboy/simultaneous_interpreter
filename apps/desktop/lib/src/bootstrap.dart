@@ -16,6 +16,8 @@ import 'package:interpreter_interpretation/interpreter_interpretation.dart';
 import 'package:interpreter_localization/interpreter_localization.dart';
 
 import 'desktop_runtime.dart';
+import 'web_runtime_host.dart';
+import 'dev/web_runtime_smoke_test.dart';
 import 'startup_page.dart';
 
 import 'package:flutter/foundation.dart';
@@ -52,6 +54,8 @@ Future<void> bootstrap([List<String> arguments = const []]) async {
     return false;
   };
   final runtime = DesktopRuntime();
+  final webHost = WebRuntimeHost();
+  var ownsWebHost = false;
   final closeConfirmation = CloseConfirmationController();
   installTrayCloseSmokeTest(closeConfirmation, arguments);
   NativeDesktopWindows.installExitHandler(() async {
@@ -63,9 +67,13 @@ Future<void> bootstrap([List<String> arguments = const []]) async {
     runApp(const SizedBox.shrink());
     await WidgetsBinding.instance.endOfFrame;
     await runtime.dispose();
+    if (ownsWebHost) await webHost.close();
   }, confirmClose: closeConfirmation.request);
   final windows = getIt<DesktopWindows>();
   final context = await windows.getContext();
+  ownsWebHost = context['isMain'] == true;
+  if (ownsWebHost) webHost.install();
+  await runWebRuntimeSmokeTest(ownsWebHost);
   await NativeShortcutTransport.instance.initialize(context['isMain'] == true);
   String? startupUrl;
   Object? startupError;

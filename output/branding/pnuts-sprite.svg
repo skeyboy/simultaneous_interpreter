@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <title>Pnuts 精灵</title>
+  <desc>Pnuts 紫色花瓣光环中的微笑精灵，向右上方的四角星伸出发梢，象征随时协助与功能扩展。</desc>
+  <defs>
+    <linearGradient id="tile" x1="160" y1="92" x2="838" y2="952" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF"/><stop offset="1" stop-color="#FBF7FF"/></linearGradient>
+    <linearGradient id="aura" x1="303" y1="255" x2="715" y2="794" gradientUnits="userSpaceOnUse"><stop stop-color="#C97AFF"/><stop offset="1" stop-color="#9A31EF"/></linearGradient>
+    <linearGradient id="ink" x1="403" y1="483" x2="623" y2="706" gradientUnits="userSpaceOnUse"><stop stop-color="#B43BFA"/><stop offset="1" stop-color="#8919E8"/></linearGradient>
+    <linearGradient id="star" x1="727" y1="200" x2="796" y2="339" gradientUnits="userSpaceOnUse"><stop stop-color="#C37BFF"/><stop offset="1" stop-color="#9827ED"/></linearGradient>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="224" fill="url(#tile)"/>
+  <rect x="49" y="49" width="926" height="926" rx="223" stroke="#EDE3F5" stroke-width="2"/>
+  <!-- Translucent lobes retain the parent application's petal motif. -->
+  <circle cx="490" cy="371" r="176" fill="#D49AFF" fill-opacity=".76"/>
+  <circle cx="364" cy="440" r="176" fill="#B84FF9" fill-opacity=".61"/>
+  <circle cx="344" cy="584" r="176" fill="#C476FF" fill-opacity=".65"/>
+  <circle cx="454" cy="684" r="176" fill="#C87EFF" fill-opacity=".70"/>
+  <circle cx="605" cy="662" r="176" fill="#CD8AFF" fill-opacity=".71"/>
+  <circle cx="657" cy="513" r="176" fill="#D69CFF" fill-opacity=".70"/>
+  <circle cx="596" cy="390" r="157" fill="#D79FFF" fill-opacity=".56"/>
+  <path d="M352 650C315 559 352 459 429 406C458 386 479 352 484 319C533 329 558 359 559 397C604 393 648 404 682 436C741 491 756 581 724 650C700 702 653 738 601 751C559 762 520 757 487 746C466 772 434 791 391 795C410 770 421 750 422 730C392 711 367 684 352 650Z" fill="#FFF"/>
+  <!-- The two eyes and smile remain readable at desktop and taskbar sizes. -->
+  <ellipse cx="446" cy="557" rx="22" ry="25" transform="rotate(-9 446 557)" fill="url(#ink)"/>
+  <ellipse cx="604" cy="529" rx="22" ry="25" transform="rotate(-9 604 529)" fill="url(#ink)"/>
+  <path d="M477 616C511 626 556 618 586 594C596 586 609 592 607 605C602 645 576 672 544 677C514 682 484 666 469 633C465 623 467 613 477 616Z" fill="url(#ink)"/>
+  <!-- A single substantial sparkle signals the companion / extension role. -->
+  <path d="M759 191C764 191 766 196 768 203L784 248C786 254 789 257 795 259L840 275C854 280 854 286 840 291L795 307C789 309 786 312 784 318L768 363C763 377 757 377 752 363L736 318C734 312 731 309 725 307L680 291C666 286 666 280 680 275L725 259C731 257 734 254 736 248L752 203C754 196 756 191 759 191Z" fill="url(#star)"/>
+</svg>

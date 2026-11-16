@@ -1,23 +1,23 @@
 import 'package:interpreter_logging/logging.dart';
 
 import 'dart:io';
+import 'dart:convert';
 
 import 'platform/windows/native_shortcut_transport.dart';
 
-import 'package:interpreter_web_server/interpreter_web_server.dart';
 import 'package:interpreter_webview/interpreter_webview.dart';
 
 import 'web_page_url.dart';
+import 'web_runtime_host.dart';
 
 /// Host-owned initialization for local files or a web URL.
 class DesktopRuntime {
-  final LocalWebServer server = LocalWebServer();
   bool _webviewReady = false;
   bool _closed = false;
-  Future<void> _initialize() async {
+  Future<void> _initialize({String profile = 'default'}) async {
     if (_closed) throw StateError('Runtime closed');
     if (!_webviewReady) {
-      await DesktopWebRuntime.initialize();
+      await DesktopWebRuntime.initialize(profile: profile);
       _webviewReady = true;
     }
     if (_closed) throw StateError('Runtime closed');
@@ -36,38 +36,84 @@ class DesktopRuntime {
 
   Future<void> start(String? folder) async {
     AppLogger.instance.info('Starting local web runtime', source: 'runtime');
-    await _initialize();
     const configured = String.fromEnvironment('WEB_ROOT');
-    final bundled =
+    final base =
         '${File(Platform.resolvedExecutable).parent.path}/data/flutter_assets/assets/web';
-    final directory = folder ?? (configured.isEmpty ? bundled : configured);
-    final origin = await server.start(directory: directory);
+    final bundled =
+        '$base/${WebRuntimeHost.mode == 'debug' ? 'debug' : 'release'}';
+    final manifest = File('$bundled/web-build.json');
+    final business =
+        !const bool.fromEnvironment('USE_BUNDLED_DEMO') &&
+        folder == null &&
+        configured.isEmpty &&
+        await manifest.exists();
+    if (!business &&
+        folder == null &&
+        configured.isEmpty &&
+        (WebRuntimeHost.mode != 'debug' ||
+            const bool.fromEnvironment('PACKAGED_APP'))) {
+      throw StateError(
+        'Bundled Web resources are missing. Build with tool/package_windows.ps1.',
+      );
+    }
+    final directory =
+        folder ??
+        (configured.isNotEmpty
+            ? configured
+            : business
+            ? bundled
+            : base);
+    final canonical = await Directory(directory).resolveSymbolicLinks();
+    final demo = !business && folder == null && configured.isEmpty;
+    var profile = demo ? 'demo' : 'directory-${_directoryId(canonical)}';
+    if (business) {
+      final metadata = jsonDecode(await manifest.readAsString()) as Map;
+      final expectedMode = WebRuntimeHost.mode == 'debug' ? 'debug' : 'release';
+      if (metadata['appMode'] != expectedMode) {
+        throw StateError('Web resource build mode mismatch');
+      }
+      profile = metadata['runtimeProfile'] as String;
+    }
+    await _initialize(profile: profile);
+    final address = await WebRuntimeHost.channel.invokeMethod<String>(
+      'acquire',
+      {'directory': canonical, 'business': business, 'profile': profile},
+    );
+    if (address == null) throw StateError('Web service did not return a URL');
+    final origin = Uri.parse(address);
     if (_closed) {
-      await server.stop();
       throw StateError('Runtime closed');
     }
-    DesktopWebRuntime.contentUri = origin.resolve('index.html');
-    DesktopWebRuntime.isBundledDemo =
-        await Directory(bundled).exists() &&
-        (await Directory(directory).resolveSymbolicLinks()).toLowerCase() ==
-            (await Directory(bundled).resolveSymbolicLinks()).toLowerCase();
+    DesktopWebRuntime.contentUri = origin.replace(
+      path: business ? '/interpreter' : '/index.html',
+    );
+    DesktopWebRuntime.isBundledDemo = demo;
     await NativeShortcutTransport.instance.activateProfile(
       DesktopWebRuntime.isBundledDemo
           ? 'builtin'
-          : 'directory:${(await Directory(directory).resolveSymbolicLinks()).toLowerCase()}',
+          : business
+          ? 'business:${WebRuntimeHost.mode}:$profile'
+          : 'directory:${canonical.toLowerCase()}',
     );
     AppLogger.instance.info(
       'Local web server ready',
       source: 'server',
       data: {
-        'url': DesktopWebRuntime.contentUri.toString(),
-        'directory': server.directory,
+        'url': DesktopWebRuntime.contentUri?.replace(query: '').toString(),
+        'directory': canonical,
       },
     );
   }
 
   Future<void> dispose() async {
     _closed = true;
-    await server.stop();
+  }
+
+  static String _directoryId(String path) {
+    var hash = 2166136261;
+    for (final byte in utf8.encode(path.toLowerCase())) {
+      hash = ((hash ^ byte) * 16777619) & 0xffffffff;
+    }
+    return hash.toRadixString(16);
   }
 }

@@ -10,6 +10,8 @@ import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
 import 'package:interpreter_localization/interpreter_localization.dart';
 import 'desktop_web_runtime.dart';
 import 'window_drag_script.dart';
+import 'web_context_menu.dart';
+import 'web_navigation_history.dart';
 import 'windows_microphone_access.dart';
 import 'microphone_permission_store.dart';
 import 'microphone_permission_dialog.dart';
@@ -24,9 +26,11 @@ class AssetWebView extends StatefulWidget {
     this.onSessionChanged,
     this.onDocumentSessionChanged,
     this.onStartWindowDrag,
+    this.onOpenLogs,
   });
   static const windowDragMetadata = #interpreterWebViewWindowDrag;
   final Future<void> Function()? onStartWindowDrag;
+  final Future<void> Function()? onOpenLogs;
   final BridgeRegistry registry;
   final ValueChanged<WebBridgeSession?>? onSessionChanged;
 
@@ -38,6 +42,7 @@ class AssetWebView extends StatefulWidget {
 }
 
 class _AssetWebViewState extends State<AssetWebView> {
+  final contextMenuKey = GlobalKey<WebContextMenuState>();
   bool failed = false;
   bool get ready => session != null;
   int notification = 0;
@@ -48,6 +53,7 @@ class _AssetWebViewState extends State<AssetWebView> {
   WebBridgeSession? session;
   WebBridgeSession? documentSession;
   int documentGeneration = 0;
+  final historyChanges = ValueNotifier(0);
   int languageReadSequence = 0;
   Completer<bool>? permissionDecision;
   DialogRoute<bool>? permissionDialog;
@@ -254,6 +260,7 @@ class _AssetWebViewState extends State<AssetWebView> {
 
   static void validateName(String name) {
     const reserved = {
+      webContextMenuHandlerName,
       'onLoadResource',
       'shouldInterceptAjaxRequest',
       'onAjaxReadyStateChange',
@@ -405,6 +412,38 @@ class _AssetWebViewState extends State<AssetWebView> {
     }
   }
 
+  Future<bool> canNavigateBack() async {
+    final target = controller;
+    final revision = historyChanges.value;
+    if (target == null || !mounted) return false;
+    try {
+      if (!await target.canGoBack()) return false;
+      final history = await target.getCopyBackForwardList().timeout(
+        const Duration(seconds: 2),
+      );
+      if (!mounted ||
+          !identical(target, controller) ||
+          historyChanges.value != revision)
+        return false;
+      return canReturnToPreviousPage(
+        nativeCanGoBack: true,
+        entries:
+            history?.list
+                ?.map(
+                  (item) => item.url == null
+                      ? null
+                      : Uri.tryParse(item.url.toString()),
+                )
+                .toList() ??
+            [],
+        currentIndex: history?.currentIndex,
+        allowedOrigin: DesktopWebRuntime.contentUri,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
   KeyEventResult onKeyEvent(FocusNode node, KeyEvent event) {
     // Native WebView focus uses WebView2's browser accelerators. This path
     // covers Flutter focus, including the load-error overlay.
@@ -451,12 +490,14 @@ class _AssetWebViewState extends State<AssetWebView> {
 
   @override
   void dispose() {
+    historyChanges.dispose();
     documentGeneration++;
     finishPermission(false);
     subscription?.cancel();
     registry.removeNameValidator(validateName);
     reset(publish: false);
     controller?.removeJavaScriptHandler(handlerName: windowDragHandlerName);
+    controller?.removeJavaScriptHandler(handlerName: webContextMenuHandlerName);
     for (final name in attached) {
       controller?.removeJavaScriptHandler(handlerName: name);
     }
@@ -467,144 +508,227 @@ class _AssetWebViewState extends State<AssetWebView> {
   Widget build(BuildContext context) => Focus(
     autofocus: true,
     onKeyEvent: onKeyEvent,
-    child: Stack(
-      children: [
-        MetaData(
-          metaData: AssetWebView.windowDragMetadata,
-          behavior: HitTestBehavior.opaque,
-          child: InAppWebView(
-            initialUserScripts: UnmodifiableListView([
-              if (Platform.isWindows)
+    child: WebContextMenu(
+      key: contextMenuKey,
+      enabled: kDebugMode,
+      historyChanges: historyChanges,
+      canGoBack: canNavigateBack,
+      onRefresh: refreshCurrentPage,
+      onOpenLogs: widget.onOpenLogs,
+      onBack: () async {
+        final target = controller;
+        if (target != null &&
+            await canNavigateBack() &&
+            mounted &&
+            identical(target, controller)) {
+          await target.goBack();
+        }
+      },
+      child: Stack(
+        children: [
+          MetaData(
+            metaData: AssetWebView.windowDragMetadata,
+            behavior: HitTestBehavior.opaque,
+            child: InAppWebView(
+              initialUserScripts: UnmodifiableListView([
                 UserScript(
-                  groupName: 'windows-flutter-env',
-                  source:
-                      '''
+                  source: suppressPageContextMenuScript,
+                  injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                  forMainFrameOnly: true,
+                ),
+                if (Platform.isWindows)
+                  UserScript(
+                    groupName: 'windows-flutter-env',
+                    source:
+                        '''
                     window.__IS_WINDOWS_FLUTTER__ = true;
                     window.IS_WINDOWS_FLUTTER = true;
                     window.__INTERPRETER_DEBUG__ = $kDebugMode;
                   ''',
-                  injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
-                  forMainFrameOnly: true,
-                ),
-              if (widget.onStartWindowDrag != null)
-                UserScript(
-                  source: windowDragScript,
-                  injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
-                  forMainFrameOnly: true,
-                ),
-            ]),
-            webViewEnvironment: DesktopWebRuntime.environment,
-            initialFile: DesktopWebRuntime.contentUri == null
-                ? 'assets/web/index.html'
-                : null,
-            // Windows starts native initial requests before Dart has registered
-            // its controller callbacks. Navigate after onWebViewCreated instead.
-            initialUrlRequest:
-                Platform.isWindows || DesktopWebRuntime.contentUri == null
-                ? null
-                : URLRequest(
-                    url: WebUri(DesktopWebRuntime.contentUri.toString()),
+                    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                    forMainFrameOnly: true,
                   ),
-            initialSettings: InAppWebViewSettings(
-              javaScriptEnabled: true,
-              useShouldOverrideUrlLoading: true,
-            ),
-            onPermissionRequest: requestPermission,
-            onPermissionRequestCanceled: (_, request) =>
-                finishPermission(false),
-            shouldOverrideUrlLoading: (controller, action) async {
-              final url = action.request.url;
-              final origin = DesktopWebRuntime.contentUri;
-              final allowed =
-                  url != null &&
-                  (origin == null
-                      ? url.scheme == 'file'
-                      : url.scheme == origin.scheme &&
-                            url.host == origin.host &&
-                            url.port == origin.port);
-              return allowed
-                  ? NavigationActionPolicy.ALLOW
-                  : NavigationActionPolicy.CANCEL;
-            },
-            onWebViewCreated: (value) async {
-              controller = value;
-              if (widget.onStartWindowDrag != null) {
+                if (widget.onStartWindowDrag != null)
+                  UserScript(
+                    source: windowDragScript,
+                    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                    forMainFrameOnly: true,
+                  ),
+              ]),
+              webViewEnvironment: DesktopWebRuntime.environment,
+              initialFile: DesktopWebRuntime.contentUri == null
+                  ? 'assets/web/index.html'
+                  : null,
+              // Windows starts native initial requests before Dart has registered
+              // its controller callbacks. Navigate after onWebViewCreated instead.
+              initialUrlRequest:
+                  Platform.isWindows || DesktopWebRuntime.contentUri == null
+                  ? null
+                  : URLRequest(
+                      url: WebUri(DesktopWebRuntime.contentUri.toString()),
+                    ),
+              initialSettings: InAppWebViewSettings(
+                disableContextMenu: true,
+                javaScriptEnabled: true,
+                useShouldOverrideUrlLoading: true,
+              ),
+              onPermissionRequest: requestPermission,
+              onPermissionRequestCanceled: (_, request) =>
+                  finishPermission(false),
+              shouldOverrideUrlLoading: (controller, action) async {
+                final url = action.request.url;
+                final origin = DesktopWebRuntime.contentUri;
+                final allowed =
+                    url != null &&
+                    (origin == null
+                        ? url.scheme == 'file'
+                        : url.scheme == origin.scheme &&
+                              url.host == origin.host &&
+                              url.port == origin.port);
+                return allowed
+                    ? NavigationActionPolicy.ALLOW
+                    : NavigationActionPolicy.CANCEL;
+              },
+              onWebViewCreated: (value) async {
+                controller = value;
+                // Register in every build mode, before the first navigation.
+                // Native WebView input may bypass the parent Flutter Listener.
                 value.addJavaScriptHandler(
-                  handlerName: windowDragHandlerName,
+                  handlerName: webContextMenuHandlerName,
                   callback: (arguments) async {
-                    if (!mounted || arguments.isNotEmpty) return null;
-                    await widget.onStartWindowDrag?.call();
+                    if (!kDebugMode ||
+                        !mounted ||
+                        arguments.length != 1 ||
+                        arguments.single is! Map)
+                      return null;
+                    final coordinates = arguments.single as Map;
+                    final x = coordinates['x'];
+                    final y = coordinates['y'];
+                    if (x is! num || y is! num || !x.isFinite || !y.isFinite)
+                      return null;
+                    final generation = documentGeneration;
+                    final current = await value.getUrl();
+                    final configured = DesktopWebRuntime.contentUri;
+                    if (!mounted ||
+                        generation != documentGeneration ||
+                        !identical(controller, value) ||
+                        current == null ||
+                        configured == null ||
+                        !sameWebOrigin(
+                          configured,
+                          Uri.parse(current.toString()),
+                        ))
+                      return null;
+                    final menu = contextMenuKey.currentState;
+                    final box = menu?.context.findRenderObject();
+                    if (menu == null ||
+                        box is! RenderBox ||
+                        !box.hasSize ||
+                        x < 0 ||
+                        y < 0 ||
+                        x > box.size.width ||
+                        y > box.size.height)
+                      return null;
+                    unawaited(
+                      menu.showAt(
+                        box.localToGlobal(Offset(x.toDouble(), y.toDouble())),
+                      ),
+                    );
                     return null;
                   },
                 );
-              }
-              for (final name in registry.names) {
-                attach(name);
-              }
-              if (Platform.isWindows && DesktopWebRuntime.contentUri != null) {
-                try {
-                  await value.loadUrl(
-                    urlRequest: URLRequest(
-                      url: WebUri(DesktopWebRuntime.contentUri.toString()),
-                    ),
+                if (widget.onStartWindowDrag != null) {
+                  value.addJavaScriptHandler(
+                    handlerName: windowDragHandlerName,
+                    callback: (arguments) async {
+                      if (!mounted || arguments.isNotEmpty) return null;
+                      await widget.onStartWindowDrag?.call();
+                      return null;
+                    },
                   );
-                } catch (error) {
-                  debugPrint('WebView startup navigation failed: $error');
-                  if (mounted) setState(() => failed = true);
                 }
-              }
-            },
-            onLoadStart: (controller, url) {
-              documentGeneration++;
-              finishPermission(false);
-              reset();
-              documentSession = createSession();
-              widget.onDocumentSessionChanged?.call(documentSession);
-              if (mounted && failed) setState(() => failed = false);
-            },
-            onLoadStop: (controller, url) async {
-              if (failed || ready) return;
-              final generation = documentGeneration;
-              await syncWebLanguage(controller, generation);
-              if (!mounted ||
-                  failed ||
-                  ready ||
-                  generation != documentGeneration) {
-                return;
-              }
-              session = createSession();
-              notify();
-            },
-            onReceivedError: (controller, request, error) {
-              if (request.isForMainFrame == true && mounted) {
-                debugPrint(
-                  'WebView main document failed: ${error.type} ${error.description}',
-                );
+                for (final name in registry.names) {
+                  attach(name);
+                }
+                if (Platform.isWindows &&
+                    DesktopWebRuntime.contentUri != null) {
+                  try {
+                    await value.loadUrl(
+                      urlRequest: URLRequest(
+                        url: WebUri(DesktopWebRuntime.contentUri.toString()),
+                      ),
+                    );
+                  } catch (error) {
+                    debugPrint('WebView startup navigation failed: $error');
+                    if (mounted) setState(() => failed = true);
+                  }
+                }
+              },
+              onLoadStart: (controller, url) {
+                historyChanges.value++;
+                documentGeneration++;
                 finishPermission(false);
                 reset();
-                setState(() => failed = true);
-              }
-            },
-            onReceivedHttpError: (controller, request, response) {
-              if (request.isForMainFrame == true && mounted) {
-                debugPrint(
-                  'WebView main document HTTP failure: ${response.statusCode}',
-                );
-                finishPermission(false);
-                reset();
-                setState(() => failed = true);
-              }
-            },
-          ),
-        ),
-        if (failed)
-          Positioned.fill(
-            child: ColoredBox(
-              color: Colors.white,
-              child: Center(child: Text(widget.errorText)),
+                documentSession = createSession();
+                widget.onDocumentSessionChanged?.call(documentSession);
+                if (mounted && failed) setState(() => failed = false);
+              },
+              onLoadStop: (controller, url) async {
+                historyChanges.value++;
+                if (failed || ready) return;
+                final generation = documentGeneration;
+                await syncWebLanguage(controller, generation);
+                if (!mounted ||
+                    failed ||
+                    ready ||
+                    generation != documentGeneration) {
+                  return;
+                }
+                session = createSession();
+                notify();
+                if (kDebugMode &&
+                    const bool.fromEnvironment('WEB_CONTEXT_MENU_SMOKE_TEST')) {
+                  await controller.evaluateJavascript(
+                    source:
+                        "window.dispatchEvent(new MouseEvent('contextmenu', {clientX:100,clientY:100,bubbles:true,cancelable:true}));",
+                  );
+                }
+              },
+              onReceivedError: (controller, request, error) {
+                if (request.isForMainFrame == true && mounted) {
+                  debugPrint(
+                    'WebView main document failed: ${error.type} ${error.description}',
+                  );
+                  finishPermission(false);
+                  reset();
+                  setState(() => failed = true);
+                }
+              },
+              onUpdateVisitedHistory: (controller, url, isReload) {
+                if (mounted && identical(this.controller, controller))
+                  historyChanges.value++;
+              },
+              onReceivedHttpError: (controller, request, response) {
+                if (request.isForMainFrame == true && mounted) {
+                  debugPrint(
+                    'WebView main document HTTP failure: ${response.statusCode}',
+                  );
+                  finishPermission(false);
+                  reset();
+                  setState(() => failed = true);
+                }
+              },
             ),
           ),
-      ],
+          if (failed)
+            Positioned.fill(
+              child: ColoredBox(
+                color: Colors.white,
+                child: Center(child: Text(widget.errorText)),
+              ),
+            ),
+        ],
+      ),
     ),
   );
 }

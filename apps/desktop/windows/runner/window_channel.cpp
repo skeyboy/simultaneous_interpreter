@@ -361,10 +361,10 @@ flutter::EncodableValue FlutterWindow::WindowState() {
 #ifndef NDEBUG
     {EncodableValue("debugGeometry"), EncodableValue(flutter::EncodableMap{
       {EncodableValue("dpi"), EncodableValue(static_cast<int32_t>(dpi))},
-      {EncodableValue("workLeft"), EncodableValue(monitor.rcWork.left)},
-      {EncodableValue("workTop"), EncodableValue(monitor.rcWork.top)},
-      {EncodableValue("workRight"), EncodableValue(monitor.rcWork.right)},
-      {EncodableValue("workBottom"), EncodableValue(monitor.rcWork.bottom)},
+      {EncodableValue("workLeft"), EncodableValue(static_cast<int32_t>(monitor.rcWork.left))},
+      {EncodableValue("workTop"), EncodableValue(static_cast<int32_t>(monitor.rcWork.top))},
+      {EncodableValue("workRight"), EncodableValue(static_cast<int32_t>(monitor.rcWork.right))},
+      {EncodableValue("workBottom"), EncodableValue(static_cast<int32_t>(monitor.rcWork.bottom))},
     })},
 #endif
     {EncodableValue("title"), EncodableValue(Utf8FromUtf16(title.c_str()))},
