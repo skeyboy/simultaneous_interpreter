@@ -10,6 +10,7 @@ import '../application/workspace_bridge.dart';
 import '../application/interpreter_window_bridge.dart';
 import '../application/language_bridge.dart';
 import 'window_presentation_smoke_test.dart';
+import 'workspace_toolbar_actions.dart';
 
 class InterpretationPage extends ConsumerStatefulWidget {
   const InterpretationPage({
@@ -25,6 +26,8 @@ class InterpretationPage extends ConsumerStatefulWidget {
   final BridgeModuleBindings? runtimeBindings;
   final ValueChanged<WebBridgeSession?>? onWebSessionChanged;
   final ValueChanged<WebBridgeSession?>? onDocumentSessionChanged;
+
+  /// Local development tools are omitted from installed Debug packages.
   final bool showDebugChrome;
   @override
   ConsumerState<InterpretationPage> createState() => _InterpretationPageState();
@@ -75,6 +78,29 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
     if (!mounted) throw StateError('Window page disposed');
     WidgetsBinding.instance.scheduleFrame();
     await WidgetsBinding.instance.endOfFrame;
+  }
+
+  Future<void> _settleWebViewport(Size expected) async {
+    final document = session;
+    if (document == null) return;
+    // Flutter layout and the asynchronous WebView2 viewport update are separate.
+    // Confirm programmatic resizes before replying to JS. Live border dragging
+    // does not enter this path and remains free to render at its own cadence.
+    final elapsed = Stopwatch()..start();
+    while (mounted && identical(session, document)) {
+      final viewport = await document.readViewport();
+      if (viewport == null) return;
+      if (viewport is Map &&
+          viewport['width'] == expected.width.round() &&
+          viewport['height'] == expected.height.round()) {
+        return;
+      }
+      if (elapsed.elapsed > const Duration(seconds: 2)) {
+        throw StateError('WebView viewport did not reach the window layout');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+    }
+    throw StateError('Window document changed during resize');
   }
 
   Future<Map<String, Object?>> _applyViewportSize(
@@ -132,6 +158,7 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
                 (web.height - options.height!).abs() > 1))) {
       throw StateError('Requested WebView viewport size was not reached');
     }
+    if (web != null) await _settleWebViewport(web);
     return {
       ...state,
       if (web != null) 'viewportWidth': web.width.round(),
@@ -214,106 +241,102 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
           ? null
           : AppBar(
               title: Text(strings.workspaceTitle),
-              actions: MediaQuery.sizeOf(context).width < 640
-                  ? []
-                  : [
-                      IconButton(
-                        tooltip: runtimeRegistered
-                            ? strings.workspace.removeRuntime
-                            : strings.workspace.registerRuntime,
-                        icon: Icon(
-                          runtimeRegistered
-                              ? Icons.extension_off
-                              : Icons.extension,
-                        ),
-                        onPressed: () {
-                          if (runtimeRegistered) {
-                            for (final name in runtimeBindings.handlerNames) {
-                              registry.unregister(name);
-                            }
-                          } else {
-                            runtimeBindings.registerInto(registry);
+              actions: [
+                WorkspaceToolbarActions(
+                  children: [
+                    IconButton(
+                      tooltip: runtimeRegistered
+                          ? strings.workspace.removeRuntime
+                          : strings.workspace.registerRuntime,
+                      icon: Icon(
+                        runtimeRegistered
+                            ? Icons.extension_off
+                            : Icons.extension,
+                      ),
+                      onPressed: () {
+                        if (runtimeRegistered) {
+                          for (final name in runtimeBindings.handlerNames) {
+                            registry.unregister(name);
                           }
-                          setState(
-                            () => runtimeRegistered = !runtimeRegistered,
-                          );
-                        },
+                        } else {
+                          runtimeBindings.registerInto(registry);
+                        }
+                        setState(() => runtimeRegistered = !runtimeRegistered);
+                      },
+                    ),
+                    IconButton(
+                      tooltip: strings.common.openLogs,
+                      icon: const Icon(Icons.article_outlined),
+                      onPressed: () async {
+                        try {
+                          await ref.read(desktopWindowsProvider).openLogs();
+                        } catch (error) {
+                          if (mounted)
+                            setState(() {
+                              nativeError = '$error';
+                              logsError = true;
+                            });
+                        }
+                      },
+                    ),
+                    TextButton(
+                      onPressed: session == null
+                          ? null
+                          : () async {
+                              try {
+                                await session!.sendToJs(
+                                  key: 'native.message',
+                                  data: {
+                                    'text': '你好 JS',
+                                    'items': [1, true, null],
+                                  },
+                                );
+                                if (mounted)
+                                  setState(() {
+                                    nativeError = null;
+                                    messageSent = true;
+                                  });
+                              } catch (error) {
+                                if (mounted)
+                                  setState(() {
+                                    nativeError = '$error';
+                                    logsError = false;
+                                  });
+                              }
+                            },
+                      child: Text(strings.workspace.sendMessage),
+                    ),
+                    TextButton(
+                      onPressed: () => LocaleSettings.setLocale(
+                        LocaleSettings.currentLocale == AppLocale.en
+                            ? AppLocale.zhCn
+                            : AppLocale.en,
                       ),
-                      IconButton(
-                        tooltip: strings.common.openLogs,
-                        icon: const Icon(Icons.article_outlined),
-                        onPressed: () async {
-                          try {
-                            await ref.read(desktopWindowsProvider).openLogs();
-                          } catch (error) {
-                            if (mounted)
-                              setState(() {
-                                nativeError = '$error';
-                                logsError = true;
-                              });
-                          }
-                        },
-                      ),
-                      TextButton(
-                        onPressed: session == null
-                            ? null
-                            : () async {
-                                try {
-                                  await session!.sendToJs(
-                                    key: 'native.message',
-                                    data: {
-                                      'text': '你好 JS',
-                                      'items': [1, true, null],
-                                    },
-                                  );
-                                  if (mounted)
-                                    setState(() {
-                                      nativeError = null;
-                                      messageSent = true;
-                                    });
-                                } catch (error) {
-                                  if (mounted)
-                                    setState(() {
-                                      nativeError = '$error';
-                                      logsError = false;
-                                    });
-                                }
-                              },
-                        child: Text(strings.workspace.sendMessage),
-                      ),
-                      TextButton(
-                        onPressed: () => LocaleSettings.setLocale(
-                          LocaleSettings.currentLocale == AppLocale.en
-                              ? AppLocale.zhCn
-                              : AppLocale.en,
-                        ),
-                        child: Text(strings.common.languageToggle),
-                      ),
-                      TextButton(
-                        onPressed: session == null
-                            ? null
-                            : () async {
-                                ref
-                                    .read(eventCountProvider.notifier)
-                                    .increment();
-                                try {
-                                  await session!.sendToJs(
-                                    key: 'native.counter',
-                                    data: {
-                                      'count': ref.read(eventCountProvider),
-                                    },
-                                  );
-                                } catch (error) {
-                                  if (mounted)
-                                    setState(() {
-                                      nativeError = '$error';
-                                      logsError = false;
-                                    });
-                                }
-                              },
-                        child: Text('${strings.sendEvent} ($count)'),
-                      ),
-                    ],
+                      child: Text(strings.common.languageToggle),
+                    ),
+                    TextButton(
+                      onPressed: session == null
+                          ? null
+                          : () async {
+                              ref.read(eventCountProvider.notifier).increment();
+                              try {
+                                await session!.sendToJs(
+                                  key: 'native.counter',
+                                  data: {'count': ref.read(eventCountProvider)},
+                                );
+                              } catch (error) {
+                                if (mounted)
+                                  setState(() {
+                                    nativeError = '$error';
+                                    logsError = false;
+                                  });
+                              }
+                            },
+                      child: Text('${strings.sendEvent} ($count)'),
+                    ),
+                  ],
+                ),
+              ],
             ),
       bottomNavigationBar: floating || !widget.showDebugChrome
           ? null
@@ -327,35 +350,41 @@ class _InterpretationPageState extends ConsumerState<InterpretationPage> {
                     : messageSent
                     ? strings.workspace.messageSent
                     : strings.workspace.noJsCall,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
       body: SizedBox.expand(
         key: _webViewBounds,
-        child: AssetWebView(
-          onOpenLogs: _openLogs,
-          onStartWindowDrag: ref.read(desktopWindowsProvider).startDragging,
-          onDocumentSessionChanged: widget.onDocumentSessionChanged,
-          onSessionChanged: (value) {
-            widget.onWebSessionChanged?.call(value);
-            final previous = session;
-            if (mounted) setState(() => session = value);
-            if (value != null) _sendLocale();
-            if (value != null &&
-                !identical(previous, value) &&
-                const bool.fromEnvironment('WINDOW_PRESENTATION_SMOKE_TEST')) {
-              runWindowPresentationSmokeTest(value);
-            }
-            if (value != null &&
-                !identical(previous, value) &&
-                const bool.fromEnvironment('WINDOW_SMOKE_TEST')) {
-              value.sendToJs(key: 'smoke.run').catchError((Object error) {
-                debugPrint('WINDOW_SMOKE_TEST_FAILED: $error');
-                return null;
-              });
-            }
-          },
-          registry: registry,
-          errorText: strings.webError,
+        child: RepaintBoundary(
+          child: AssetWebView(
+            onOpenLogs: _openLogs,
+            onStartWindowDrag: ref.read(desktopWindowsProvider).startDragging,
+            onDocumentSessionChanged: widget.onDocumentSessionChanged,
+            onSessionChanged: (value) {
+              widget.onWebSessionChanged?.call(value);
+              final previous = session;
+              if (mounted) setState(() => session = value);
+              if (value != null) _sendLocale();
+              if (value != null &&
+                  !identical(previous, value) &&
+                  const bool.fromEnvironment(
+                    'WINDOW_PRESENTATION_SMOKE_TEST',
+                  )) {
+                runWindowPresentationSmokeTest(value);
+              }
+              if (value != null &&
+                  !identical(previous, value) &&
+                  const bool.fromEnvironment('WINDOW_SMOKE_TEST')) {
+                value.sendToJs(key: 'smoke.run').catchError((Object error) {
+                  debugPrint('WINDOW_SMOKE_TEST_FAILED: $error');
+                  return null;
+                });
+              }
+            },
+            registry: registry,
+            errorText: strings.webError,
+          ),
         ),
       ),
     );

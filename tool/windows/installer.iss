@@ -17,6 +17,9 @@
 #ifndef AppIconSource
   #define AppIconSource SourcePath + "..\..\apps\desktop\windows\runner\resources\app_icon.ico"
 #endif
+; A content-specific path prevents Explorer from reusing the old exe icon cache
+; after an upgrade, including a rebuild with the same application version.
+#define AppIconName "pnuts-mic-" + LowerCase(GetSHA256OfFile(AppIconSource)) + ".ico"
 #if TargetArchitecture == "arm64"
   #define AllowedArchitecture "arm64"
   #define MinimumWindows "10.0.22000"
@@ -46,11 +49,7 @@ MinVersion={#MinimumWindows}
 OutputDir={#OutputDir}
 OutputBaseFilename={#PackageName}-setup
 SetupIconFile={#AppIconSource}
-#if TargetArchitecture == "universal"
-UninstallDisplayIcon={app}\bin\{code:InstalledArchitecture}\simultaneous_interpreter.exe
-#else
-UninstallDisplayIcon={app}\simultaneous_interpreter.exe
-#endif
+UninstallDisplayIcon={app}\icons\{#AppIconName}
 Compression={#CompressionMethod}
 SolidCompression=yes
 MergeDuplicateFiles=yes
@@ -65,6 +64,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Files]
+Source: "{#AppIconSource}"; DestDir: "{app}\icons"; DestName: "{#AppIconName}"; Flags: ignoreversion
 #if TargetArchitecture == "universal"
 #ifdef UniversalFilesInclude
 ; Content-identical files share a source but retain every destination/path.
@@ -89,11 +89,11 @@ Type: filesandordirs; Name: "{app}\data\flutter_assets\assets\web"
 
 [Icons]
 #if TargetArchitecture == "universal"
-Name: "{autoprograms}\{#ProductTitle}"; Filename: "{app}\bin\{code:InstalledArchitecture}\simultaneous_interpreter.exe"; WorkingDir: "{app}\bin\{code:InstalledArchitecture}"
-Name: "{autodesktop}\{#ProductTitle}"; Filename: "{app}\bin\{code:InstalledArchitecture}\simultaneous_interpreter.exe"; WorkingDir: "{app}\bin\{code:InstalledArchitecture}"; Tasks: desktopicon
+Name: "{autoprograms}\{#ProductTitle}"; Filename: "{app}\bin\{code:InstalledArchitecture}\simultaneous_interpreter.exe"; WorkingDir: "{app}\bin\{code:InstalledArchitecture}"; IconFilename: "{app}\icons\{#AppIconName}"; IconIndex: 0
+Name: "{autodesktop}\{#ProductTitle}"; Filename: "{app}\bin\{code:InstalledArchitecture}\simultaneous_interpreter.exe"; WorkingDir: "{app}\bin\{code:InstalledArchitecture}"; IconFilename: "{app}\icons\{#AppIconName}"; IconIndex: 0; Tasks: desktopicon
 #else
-Name: "{autoprograms}\{#ProductTitle}"; Filename: "{app}\simultaneous_interpreter.exe"
-Name: "{autodesktop}\{#ProductTitle}"; Filename: "{app}\simultaneous_interpreter.exe"; Tasks: desktopicon
+Name: "{autoprograms}\{#ProductTitle}"; Filename: "{app}\simultaneous_interpreter.exe"; IconFilename: "{app}\icons\{#AppIconName}"; IconIndex: 0
+Name: "{autodesktop}\{#ProductTitle}"; Filename: "{app}\simultaneous_interpreter.exe"; IconFilename: "{app}\icons\{#AppIconName}"; IconIndex: 0; Tasks: desktopicon
 #endif
 
 [Run]

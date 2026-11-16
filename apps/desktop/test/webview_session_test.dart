@@ -31,6 +31,7 @@ void main() {
       String? currentUrl = 'https://example.com/start';
       Completer<String?>? pendingUrl;
       var creations = 0;
+      var transparentBeforeNavigation = false;
       final creationArguments = <Map>[];
       var failRefresh = false;
       var nativeCanBack = false;
@@ -96,7 +97,22 @@ void main() {
             nativeBackCalls++;
             return null;
           }
+          if (call.method == 'setSettings') {
+            expect(
+              (call.arguments as Map)['settings']['disableContextMenu'],
+              true,
+            );
+            expect(
+              (call.arguments
+                  as Map)['settings']['useShouldOverrideUrlLoading'],
+              true,
+            );
+            transparentBeforeNavigation =
+                (call.arguments as Map)['settings']['transparentBackground'] ==
+                true;
+          }
           if (call.method == 'loadUrl') {
+            if (Platform.isWindows) expect(transparentBeforeNavigation, true);
             refreshes++;
             loadedUrls.add(
               (call.arguments as Map)['urlRequest']['url'] as String,
@@ -222,6 +238,34 @@ void main() {
         });
         expect(menuEntries, findsNothing);
         currentUrl = 'https://example.com/start';
+        expect(
+          creationArguments.single['initialSettings']['transparentBackground'],
+          false,
+        );
+        Future<void> pageBackground(Object rgb) async {
+          await event('onCallJsHandler', {
+            'handlerName': '__interpreterWebBackground',
+            'args': jsonEncode([rgb]),
+          });
+        }
+
+        final underlay = find
+            .descendant(
+              of: find.byType(AssetWebView),
+              matching: find.byType(ColoredBox),
+            )
+            .first;
+        await pageBackground(0x1b1d29);
+        expect(
+          tester.widget<ColoredBox>(underlay).color,
+          const Color(0xff1b1d29),
+        );
+        await pageBackground(0xffffff);
+        expect(tester.widget<ColoredBox>(underlay).color, Colors.white);
+        await pageBackground('invalid');
+        await pageBackground(-1);
+        expect(tester.widget<ColoredBox>(underlay).color, Colors.white);
+        await pageBackground(0x1b1d29);
         refreshes = 0;
         loadedUrls.clear();
       }

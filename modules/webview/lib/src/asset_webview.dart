@@ -10,6 +10,7 @@ import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
 import 'package:interpreter_localization/interpreter_localization.dart';
 import 'desktop_web_runtime.dart';
 import 'window_drag_script.dart';
+import 'web_background_script.dart';
 import 'web_context_menu.dart';
 import 'web_navigation_history.dart';
 import 'windows_microphone_access.dart';
@@ -44,6 +45,15 @@ class AssetWebView extends StatefulWidget {
 class _AssetWebViewState extends State<AssetWebView> {
   final contextMenuKey = GlobalKey<WebContextMenuState>();
   bool failed = false;
+  Color? webBackground;
+  static InAppWebViewSettings createWebViewSettings({
+    bool transparent = false,
+  }) => InAppWebViewSettings(
+    transparentBackground: transparent,
+    disableContextMenu: true,
+    javaScriptEnabled: true,
+    useShouldOverrideUrlLoading: true,
+  );
   bool get ready => session != null;
   int notification = 0;
   late BridgeRegistry registry;
@@ -386,8 +396,19 @@ class _AssetWebViewState extends State<AssetWebView> {
     return result.value;
   }
 
-  WebBridgeSession createSession() =>
-      WebBridgeSession(sendToJs, callFunction: callJsFunction);
+  WebBridgeSession createSession() => WebBridgeSession(
+    sendToJs,
+    callFunction: callJsFunction,
+    readViewport: () async {
+      final result = await controller!.callAsyncJavaScript(
+        functionBody: 'return {width: innerWidth, height: innerHeight};',
+      );
+      if (result == null || result.error != null) {
+        throw StateError('Could not read WebView viewport: ${result?.error}');
+      }
+      return result.value;
+    },
+  );
 
   Future<void> refreshCurrentPage() async {
     final target = controller;
@@ -526,11 +547,22 @@ class _AssetWebViewState extends State<AssetWebView> {
       },
       child: Stack(
         children: [
+          Positioned.fill(
+            child: ColoredBox(
+              color: webBackground ?? Theme.of(context).scaffoldBackgroundColor,
+            ),
+          ),
           MetaData(
             metaData: AssetWebView.windowDragMetadata,
             behavior: HitTestBehavior.opaque,
             child: InAppWebView(
               initialUserScripts: UnmodifiableListView([
+                if (Platform.isWindows)
+                  UserScript(
+                    source: webBackgroundScript,
+                    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                    forMainFrameOnly: true,
+                  ),
                 UserScript(
                   source: suppressPageContextMenuScript,
                   injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
@@ -567,11 +599,9 @@ class _AssetWebViewState extends State<AssetWebView> {
                   : URLRequest(
                       url: WebUri(DesktopWebRuntime.contentUri.toString()),
                     ),
-              initialSettings: InAppWebViewSettings(
-                disableContextMenu: true,
-                javaScriptEnabled: true,
-                useShouldOverrideUrlLoading: true,
-              ),
+              // The pinned Windows plugin inverts transparency at creation.
+              // Apply true through setSettings before navigation instead.
+              initialSettings: createWebViewSettings(),
               onPermissionRequest: requestPermission,
               onPermissionRequestCanceled: (_, request) =>
                   finishPermission(false),
@@ -637,6 +667,21 @@ class _AssetWebViewState extends State<AssetWebView> {
                     return null;
                   },
                 );
+                if (Platform.isWindows) {
+                  value.addJavaScriptHandler(
+                    handlerName: webBackgroundHandlerName,
+                    callback: (arguments) {
+                      if (!mounted || arguments.length != 1) return null;
+                      final rgb = arguments.single;
+                      if (rgb is! int || rgb < 0 || rgb > 0xffffff) return null;
+                      final color = Color(0xff000000 | rgb);
+                      if (webBackground != color) {
+                        setState(() => webBackground = color);
+                      }
+                      return null;
+                    },
+                  );
+                }
                 if (widget.onStartWindowDrag != null) {
                   value.addJavaScriptHandler(
                     handlerName: windowDragHandlerName,
@@ -653,6 +698,9 @@ class _AssetWebViewState extends State<AssetWebView> {
                 if (Platform.isWindows &&
                     DesktopWebRuntime.contentUri != null) {
                   try {
+                    await value.setSettings(
+                      settings: createWebViewSettings(transparent: true),
+                    );
                     await value.loadUrl(
                       urlRequest: URLRequest(
                         url: WebUri(DesktopWebRuntime.contentUri.toString()),
@@ -723,7 +771,8 @@ class _AssetWebViewState extends State<AssetWebView> {
           if (failed)
             Positioned.fill(
               child: ColoredBox(
-                color: Colors.white,
+                color:
+                    webBackground ?? Theme.of(context).scaffoldBackgroundColor,
                 child: Center(child: Text(widget.errorText)),
               ),
             ),
