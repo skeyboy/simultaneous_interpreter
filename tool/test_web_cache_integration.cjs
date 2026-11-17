@@ -3,7 +3,16 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawnSync}=require('node:child_process');
-const fixture=fs.mkdtempSync(path.join(os.tmpdir(),'si-web-cache-integration-'));
+const fixtureDirectory=fs.mkdtempSync(path.join(os.tmpdir(),'si-web-cache-integration-'));
+let fixture=fixtureDirectory;
+// Hosted Windows runners expose TEMP through an 8.3 alias. Exercise that path
+// locally too when the volume provides short names.
+if(process.platform==='win32'){
+  const short=spawnSync('cmd.exe',['/d','/c','for %I in ("%SI_WEB_CACHE_FIXTURE%") do @echo %~sI'],
+    {cwd:os.tmpdir(),windowsVerbatimArguments:true,env:{...process.env,SI_WEB_CACHE_FIXTURE:fixtureDirectory},encoding:'utf8'});
+  if(short.status!==0)throw Error('Could not resolve Windows fixture path');
+  fixture=short.stdout.trim();
+}
 function run(command,args,cwd,env=process.env){
   const result=spawnSync(command,args,{cwd,env,encoding:'utf8',shell:process.platform==='win32' && command==='npm.cmd'});
   if(result.status!==0)throw Error(`${command} failed: ${result.stdout}\n${result.stderr}`);
@@ -61,6 +70,6 @@ try{
   }
   console.log('Web cache integration passed: separate terminals, corrupt artifact recovery, dependency reuse/invalidation, shallow fetched commits and reused sandboxes');
 }finally{
-  if(!path.resolve(fixture).startsWith(path.resolve(os.tmpdir())+path.sep))throw Error('Unsafe fixture cleanup');
-  fs.rmSync(fixture,{recursive:true,force:true});
+  if(!path.resolve(fixtureDirectory).startsWith(path.resolve(os.tmpdir())+path.sep))throw Error('Unsafe fixture cleanup');
+  fs.rmSync(fixtureDirectory,{recursive:true,force:true});
 }

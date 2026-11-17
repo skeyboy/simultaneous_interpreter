@@ -33,6 +33,10 @@ function fetchWithRetry(source,args){
 }
 function hash(data) { return crypto.createHash('sha256').update(data).digest('hex'); }
 function readJson(file) { return JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'')); }
+function canonicalDirectory(directory) {
+  const resolved = fs.realpathSync.native(directory);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
 function files(directory, relative = '') {
   return fs.readdirSync(path.join(directory, relative), {withFileTypes: true}).flatMap(entry => {
     const key = relative ? `${relative}/${entry.name}` : entry.name;
@@ -201,7 +205,8 @@ function main(options) {
     fs.writeFileSync(ownership, JSON.stringify({snapshot}));
   }
   if (!fs.existsSync(ownership) || readJson(ownership).snapshot !== snapshot || fs.lstatSync(snapshot).isSymbolicLink() ||
-      !fs.statSync(path.join(snapshot,'.git')).isDirectory() || path.resolve(git(snapshot,['rev-parse','--show-toplevel'])) !== snapshot) {
+      !fs.statSync(path.join(snapshot,'.git')).isDirectory() ||
+      canonicalDirectory(git(snapshot,['rev-parse','--show-toplevel'])) !== canonicalDirectory(snapshot)) {
     throw new Error('Refusing to modify an unowned Web sandbox');
   }
   // A shallow source may have fetched this commit without moving HEAD or any

@@ -37,6 +37,11 @@ CI 的浅克隆在 fetch 新分支后，HEAD 可能仍指向 gitlink 的旧提�
 fetch 目标 SHA。该步骤不额外访问远端，也不改变用户源码目录的分支或工作区。
 `tool/test_web_cache_integration.cjs` 覆盖浅克隆新提交和隔离目录复用的回归场景。
 
+Windows runner 的 TEMP 可能使用 `RUNNER~1` 等 8.3 短路径，而 Git 返回长路径。
+受管目录检查先解析文件系统真实路径并按 Windows 路径规则比较，避免误拒绝同一目录；
+所有权文件、独立 `.git` 和符号链接检查仍保留。集成测试在支持短文件名的 Windows
+卷上主动使用短路径，覆盖该 CI 环境差异。
+
 ## 本地构建
 
 在真实 Git 工作区中生成资源：
