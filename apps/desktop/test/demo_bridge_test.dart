@@ -59,9 +59,11 @@ void main() {
         'echoBridge',
         if (const bool.fromEnvironment('WINDOW_SMOKE_TEST')) 'smokeBridge',
         'shortcutBridge',
-        'interpreterSetShortcuts',
         if (const bool.fromEnvironment('WINDOW_LIFECYCLE_SMOKE_TEST'))
           'runtimeBridge',
+        'getFlutterVersion',
+        'appUpdate',
+        'interpreterSetShortcuts',
       ]);
       expect(
         (await registry.dispatch('interpreterBridge', {

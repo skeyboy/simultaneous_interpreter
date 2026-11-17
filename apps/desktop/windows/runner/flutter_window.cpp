@@ -40,6 +40,7 @@ bool FlutterWindow::OnCreate() {
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   ConfigureWindowChannel();
   ConfigureWebRuntimeChannel();
+  ConfigureUpdateChannel();
   if (root_ == this) ::SetPropW(GetHandle(), InterpreterInstanceIdentity().c_str(), reinterpret_cast<HANDLE>(1));
   ConfigureShortcutChannel();
   if (root_ == this && !tray_) {
@@ -97,6 +98,7 @@ void FlutterWindow::OnDestroy() {
   shortcut_channel_ = nullptr;
   window_channel_ = nullptr;
   web_runtime_channel_ = nullptr;
+  update_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

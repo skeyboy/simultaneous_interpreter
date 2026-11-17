@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import 'src/dev/demo_bridge.dart';
 import 'src/dev/web_shortcut_smoke_test.dart';
+import 'src/dev/app_update_smoke_test.dart';
 import 'src/platform/windows/native_shortcut_transport.dart';
+import 'src/platform/windows/native_app_update.dart';
 part 'router.gr.dart';
 
 @AutoRouterConfig()
@@ -20,11 +22,14 @@ class WorkspacePage extends StatelessWidget {
   const WorkspacePage({super.key});
   @override
   Widget build(BuildContext context) => InterpretationPage(
-    onDocumentSessionChanged:
-        NativeShortcutTransport.instance.setDocumentSession,
+    onDocumentSessionChanged: (session) {
+      NativeShortcutTransport.instance.setDocumentSession(session);
+      NativeAppUpdate.instance.setSession(session);
+    },
     onWebSessionChanged: (session) {
       NativeShortcutTransport.instance.setSession(session);
       if (session != null) runWebShortcutSmokeTest(session);
+      if (session != null) runAppUpdateSmokeTest(session);
     },
     registryFactory: (info, windows) =>
         createDemoRegistry(appInfo: info, windows: windows),

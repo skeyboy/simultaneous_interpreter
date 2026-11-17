@@ -9,6 +9,8 @@
 
 URL 网页现有交互方式及基础接口示例见 [网页 JS 接入说明](web-page-js-integration.md)。具体业务 handler 由宿主显式注册，框架不自动安装版本、音频、下载或支付接口。
 
+2026-11-17：桌面宿主通过 `packages/app_update` 显式注册 `getFlutterVersion` 和 `appUpdate` 原生参数 handler。更新状态使用 receiveFlutter 的 `appUpdateStatus`，兼容下载事件 `apkDownloadProgress` 的 progress 为 0～100；下载完成等待独立 install 指令。配置、可信来源限制及 Web 客户端见 [更新模块](../packages/app_update/README.md)。
+
 Debug 主窗口内置 demo 已新增 shortcutBridge，复用上述 key/data 请求与 receiveFlutter 消息；由 Dart 使用 hotkey_manager 注册、持久化及启动恢复，触发后由 Web 执行业务。测试入口与实际范围见[快捷键 demo](shortcut-demo.md)；生产版规划、ready/activate 握手与执行完成确认见[快捷键综合方案](shortcuts.md)。
 
 ## Flutter 主动发送

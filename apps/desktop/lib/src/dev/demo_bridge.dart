@@ -4,8 +4,10 @@ import 'package:interpreter_interpretation/interpreter_interpretation.dart';
 import 'package:interpreter_logging/logging.dart';
 import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
 import 'package:interpreter_shortcuts/interpreter_shortcuts.dart';
+import 'package:interpreter_app_update/interpreter_app_update.dart';
 
 import '../platform/windows/native_shortcut_transport.dart';
+import '../platform/windows/native_app_update.dart';
 
 part 'demo_bridge.g.dart';
 
@@ -65,6 +67,11 @@ BridgeRegistry createDemoRegistry({
 }) {
   final logs = logger ?? AppLogger.instance;
   final registry = BridgeRegistry();
+  registerAppUpdateHandlers(
+    registry,
+    getVersion: NativeAppUpdate.instance.getVersion,
+    update: NativeAppUpdate.instance.update,
+  );
   DemoBridgeModuleBindings(
     systemBridgeApi: SystemBridgeApi(appInfo),
     windowBridgeApi: WindowBridgeApi(windows),

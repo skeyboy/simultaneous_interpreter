@@ -7,6 +7,7 @@
 #include "flutter_window.h"
 #include "utils.h"
 #include "tray_smoke_test.h"
+#include "update_security.h"
 
 namespace { std::wstring instance_identity; }
 const std::wstring& InterpreterInstanceIdentity() { return instance_identity; }
@@ -15,6 +16,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   wchar_t executable[MAX_PATH]{};
   ::GetModuleFileNameW(nullptr, executable, MAX_PATH);
+  // A helper may outlive the old Flutter process. Do not open locked app files
+  // or create a second update owner while installation is in progress.
+  if (app_update::UpdateActive(app_update::ExecutablePath())) return EXIT_SUCCESS;
   std::string profile;
   std::ifstream profile_file(std::filesystem::path(executable).parent_path() / "runtime-profile.txt");
   std::getline(profile_file, profile);

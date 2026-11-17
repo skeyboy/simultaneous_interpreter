@@ -10,6 +10,7 @@ dependencies:
   flutter_inappwebview: ^6.1.5
   path_provider: ^2.1.5
   interpreter_web_bridge: any
+  interpreter_app_update: any
   interpreter_logging: any
   interpreter_localization: any
 

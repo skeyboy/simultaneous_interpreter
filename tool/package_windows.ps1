@@ -8,6 +8,7 @@ param(
     [string]$IsccPath = '',
     [string]$StartupUrl = '',
     [string]$ReleaseVersion = '',
+    [string]$AppUpdateDefines = '',
     [int]$BuildNumber = 0,
     [string]$WebBranch = '',
     [string]$WebCommit = '',
@@ -22,7 +23,7 @@ param(
     [switch]$DisableWebCache, [switch]$OfflineWeb
 )
 $ErrorActionPreference = 'Stop'
-if ($SkipBuild -and ($WebBranch -or $WebCommit -or $WebMode -or $AppBranch -or $PrebuiltWebDirectory)) {
+if ($SkipBuild -and ($WebBranch -or $WebCommit -or $WebMode -or $AppBranch -or $PrebuiltWebDirectory -or $AppUpdateDefines)) {
     throw 'SkipBuild repackages existing binaries and cannot accept new Web build inputs.'
 }
 . (Join-Path $PSScriptRoot 'windows/build_performance.ps1')
@@ -31,6 +32,20 @@ if ($SkipBuild -and ($WebBranch -or $WebCommit -or $WebMode -or $AppBranch -or $
 $StartupUrl = Get-WindowsStartupUrl $StartupUrl
 if (-not $Workspace) { $Workspace = Join-Path $PSScriptRoot '..' }
 $root = (Resolve-Path -LiteralPath $Workspace).ProviderPath
+$updateBuildArguments = @()
+if ($AppUpdateDefines) {
+    $AppUpdateDefines = (Resolve-Path -LiteralPath $AppUpdateDefines).ProviderPath
+    $updateConfig = Get-Content -LiteralPath $AppUpdateDefines -Raw | ConvertFrom-Json
+    if (-not $updateConfig.APP_UPDATE_PUBLIC_KEYS -or -not $updateConfig.APP_UPDATE_SIGNERS) { throw 'Update configuration requires public keys and installer certificate pins.' }
+    $updateKeys = $updateConfig.APP_UPDATE_PUBLIC_KEYS | ConvertFrom-Json
+    foreach ($property in $updateKeys.PSObject.Properties) {
+        if ([Convert]::FromBase64String($property.Value).Length -ne 32) { throw 'Ed25519 public keys must contain 32 bytes.' }
+    }
+    foreach ($pin in ($updateConfig.APP_UPDATE_SIGNERS -split ',')) {
+        if ($pin -notmatch '^[a-fA-F0-9]{64}$') { throw 'Installer pins must be SHA-256 certificate fingerprints.' }
+    }
+    $updateBuildArguments += "--dart-define-from-file=$AppUpdateDefines"
+}
 $drive = [IO.Path]::GetPathRoot($root)
 if ($root.StartsWith('\\') -or [IO.DriveInfo]::new($drive).DriveType -eq [IO.DriveType]::Network) {
     throw 'Package on a local drive. First run tool/prepare_windows_debug.ps1, then C:\si\tool\package_windows.ps1.'
@@ -92,7 +107,7 @@ if (-not $SkipBuild) {
         Add-PackageTiming $packageTimings $phaseWatch 'code-generation'
         Push-Location (Join-Path $root 'apps/desktop')
         try {
-            & flutter --no-version-check build windows "--$BuildMode" --no-pub '--dart-define=PACKAGED_APP=true' '--dart-define=SKIP_DEV_PAGE=true' "--build-name=$version" "--build-number=$buildNumber"
+            & flutter --no-version-check build windows "--$BuildMode" --no-pub '--dart-define=PACKAGED_APP=true' '--dart-define=SKIP_DEV_PAGE=true' "--build-name=$version" "--build-number=$buildNumber" @updateBuildArguments
             if ($LASTEXITCODE -ne 0) { throw 'Windows release build failed.' }
             Add-PackageTiming $packageTimings $phaseWatch 'flutter-windows'
         } finally { Pop-Location }

@@ -1,5 +1,14 @@
 # Local Windows lifecycle patch
 
+## Application-update bridge source
+
+The `appUpdate` and `getFlutterVersion` callbacks accept only messages whose
+WebView2-reported source equals the current top-level document URL. Frame/source
+flags supplied inside the JS message are not trusted. The Dart host additionally
+checks the configured document generation/origin; update commands require a
+bundled business page or an explicitly configured HTTPS origin. Signed release
+manifests and installer publisher validation remain independent checks.
+
 ## Incremental NuGet restore
 
 The dependency target previously ran three nuget processes on every default

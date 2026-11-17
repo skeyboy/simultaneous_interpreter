@@ -98,12 +98,18 @@ Name: "{autodesktop}\{#ProductTitle}"; Filename: "{app}\simultaneous_interpreter
 
 [Run]
 #if TargetArchitecture == "universal"
-Filename: "{app}\bin\{code:InstalledArchitecture}\simultaneous_interpreter.exe"; WorkingDir: "{app}\bin\{code:InstalledArchitecture}"; Description: "Launch 译员同传"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\bin\{code:InstalledArchitecture}\simultaneous_interpreter.exe"; WorkingDir: "{app}\bin\{code:InstalledArchitecture}"; Description: "Launch 译员同传"; Flags: nowait postinstall skipifsilent; Check: ShouldLaunchApp
 #else
-Filename: "{app}\simultaneous_interpreter.exe"; Description: "Launch 译员同传"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\simultaneous_interpreter.exe"; Description: "Launch 译员同传"; Flags: nowait postinstall skipifsilent; Check: ShouldLaunchApp
 #endif
 
 [Code]
+function ShouldLaunchApp: Boolean;
+begin
+  { The update helper owns restart, so there must be no second launch. }
+  Result := ExpandConstant('{param:APPUPDATE|0}') <> '1';
+end;
+
 #if TargetArchitecture == "universal"
 function InstalledArchitecture(Param: String): String;
 begin

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
+import 'package:interpreter_app_update/interpreter_app_update.dart';
 import 'package:interpreter_logging/logging.dart';
 import 'package:interpreter_localization/interpreter_localization.dart';
 import 'desktop_web_runtime.dart';
@@ -261,6 +262,7 @@ class _AssetWebViewState extends State<AssetWebView> {
       allowed = false;
       debugPrint('WebView microphone permission failed: $error');
     }
+    if (allowed) DesktopWebRuntime.updateMediaDocuments.add(this);
     return PermissionResponse(
       resources: request.resources,
       action: allowed
@@ -322,6 +324,7 @@ class _AssetWebViewState extends State<AssetWebView> {
   }
 
   void reset({bool publish = true}) {
+    DesktopWebRuntime.updateMediaDocuments.remove(this);
     documentSession?.invalidate();
     documentSession = null;
     widget.onDocumentSessionChanged?.call(null);
@@ -336,7 +339,10 @@ class _AssetWebViewState extends State<AssetWebView> {
     target.addJavaScriptHandler(
       handlerName: name,
       callback: (args) async {
-        if (name == 'shortcutBridge' || name == 'interpreterSetShortcuts') {
+        if (name == 'shortcutBridge' ||
+            name == 'interpreterSetShortcuts' ||
+            name == 'appUpdate' ||
+            name == 'getFlutterVersion') {
           final generation = documentGeneration;
           final configured = DesktopWebRuntime.contentUri;
           final current = await target.getUrl();
@@ -346,6 +352,11 @@ class _AssetWebViewState extends State<AssetWebView> {
               configured == null ||
               current == null ||
               !sameWebOrigin(configured, Uri.parse(current.toString()))) {
+            if (name == 'appUpdate' || name == 'getFlutterVersion') {
+              throw StateError(
+                'UNTRUSTED_SOURCE: Update document is no longer authorized',
+              );
+            }
             if (name == 'interpreterSetShortcuts') {
               return {
                 'success': false,
@@ -558,6 +569,11 @@ class _AssetWebViewState extends State<AssetWebView> {
             behavior: HitTestBehavior.opaque,
             child: InAppWebView(
               initialUserScripts: UnmodifiableListView([
+                UserScript(
+                  source: appUpdateWebClientScript,
+                  injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                  forMainFrameOnly: true,
+                ),
                 if (Platform.isWindows)
                   UserScript(
                     source: webBackgroundScript,

@@ -1,0 +1,13 @@
+name: interpreter_app_update
+description: Persistent Web-driven application update tasks and platform installation contracts.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: ^3.13.0
+resolution: workspace
+dependencies:
+  crypto: ^3.0.7
+  cryptography: ^2.9.0
+  interpreter_web_bridge: any
+dev_dependencies:
+  test: ^1.25.0

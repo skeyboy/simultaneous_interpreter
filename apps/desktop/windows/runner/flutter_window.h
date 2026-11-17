@@ -33,6 +33,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<TrayIcon> tray_;
   bool backgrounded_ = false;
   bool closing_ = false;
+  bool update_handoff_ = false;
   bool destroying_ = false;
   bool close_confirmation_pending_ = false;
   bool skip_close_confirmation_ = false;
@@ -56,6 +57,8 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
   void ConfigureWindowChannel();
   void ConfigureWebRuntimeChannel();
+  void ConfigureUpdateChannel();
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> update_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> web_runtime_channel_;
   void ConfigureShortcutChannel();
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> shortcut_channel_;

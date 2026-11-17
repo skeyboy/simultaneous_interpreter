@@ -25,6 +25,7 @@ class DesktopRuntime {
 
   Future<void> startUrl(String address) async {
     DesktopWebRuntime.isBundledDemo = false;
+    DesktopWebRuntime.isBundledBusiness = false;
     final uri = parseWebPageUrl(address);
     await _initialize();
     DesktopWebRuntime.contentUri = uri;
@@ -63,6 +64,7 @@ class DesktopRuntime {
             : business
             ? bundled
             : base);
+    DesktopWebRuntime.isBundledBusiness = business;
     final canonical = await Directory(directory).resolveSymbolicLinks();
     final demo = !business && folder == null && configured.isEmpty;
     var profile = demo ? 'demo' : 'directory-${_directoryId(canonical)}';

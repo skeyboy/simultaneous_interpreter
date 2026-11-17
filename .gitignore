@@ -8,7 +8,8 @@
 
 **/*.iml
 # Generated Web bundles stay local. Existing tracked demo fixtures are retained.
-/apps/desktop/assets/web/
+/apps/desktop/assets/web/*
+!/apps/desktop/assets/web/app_update_smoke.js
 /build-source-context.json
 # Web source is maintained in its own submodule repository.
 /web/

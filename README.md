@@ -83,6 +83,7 @@ x64 包要求 Windows 10 1809+；ARM64 包要求 Windows 11 ARM64。安装器内
 | --- | --- |
 | `apps/desktop` | Windows runner、启动、DI 组合根、auto_route、Web assets |
 | `modules/core` | 应用信息与原生窗口服务契约，平台实现位于桌面宿主 |
+| `packages/app_update` | Web 驱动的更新任务、下载恢复、包验证及 Windows 安装辅助进程；[配置和接入](packages/app_update/README.md) |
 | `modules/web_bridge` | 不依赖 Flutter 的命名 handler 注册框架、RPC 分发与客户端 |
 | `modules/webview` | WebView2 环境、本地 HTTP 页面、桥接传输与事件 |
 | `modules/web_server` | shelf + shelf_static，指定目录的 loopback 静态服务 |
@@ -102,7 +103,7 @@ dart test
 
 Windows CI 配置位于 `.github/workflows/windows.yml`，执行生成、分析、协议测试和 release 构建。新增代码后提交生成文件与根 lockfile；勿手改生成文件。
 
-进一步阅读：[架构方案](docs/architecture.md)、[桥接协议](docs/bridge.md)。
+进一步阅读：[架构方案](docs/architecture.md)、[桥接协议](docs/bridge.md)、[Web 驱动应用更新方案](docs/app-update-plan.md)。
 
 本次功能分组及提交验证见[功能提交日志表](docs/commit-log.md)。
 

@@ -8,6 +8,11 @@ class DesktopWebRuntime {
   static WebViewEnvironment? environment;
   static Uri? contentUri;
   static bool isBundledDemo = false;
+  static bool isBundledBusiness = false;
+
+  /// Conservative install gate: a microphone-authorized document must be
+  /// navigated/closed before replacing the application. JS cannot clear it.
+  static final updateMediaDocuments = <Object>{};
   static Future<void> initialize({String profile = 'default'}) async {
     if (!Platform.isWindows) throw UnsupportedError('Windows only');
     final root = await getApplicationSupportDirectory();

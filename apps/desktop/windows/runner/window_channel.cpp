@@ -14,6 +14,9 @@ void FlutterWindow::ConfigureWindowChannel() {
       flutter_controller_->engine()->messenger(), "interpreter/windows",
       &flutter::StandardMethodCodec::GetInstance());
   window_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (root_->update_handoff_ && call.method_name() == "open") {
+      result->Error("APP_BUSY", "Application is handing off an update"); return;
+    }
     if (call.method_name() == "shortcuts.commit") {
       const auto* fields = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
       if (root_ != this || !fields) {

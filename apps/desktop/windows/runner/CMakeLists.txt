@@ -10,6 +10,7 @@ add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "window_channel.cpp"
   "web_runtime_channel.cpp"
+  "update_channel.cpp"
   "shortcut_channel.cpp"
   "web_shortcut_hook.cpp"
   "window_presentation.cpp"
@@ -42,6 +43,23 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "shell32.lib" "windowsapp.lib" "advapi32.lib" "crypt32.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
+
+# Reusable update engine/native helper lives in the app_update package.
+set(APP_UPDATE_WINDOWS "${CMAKE_CURRENT_SOURCE_DIR}/../../../../packages/app_update/windows")
+target_sources(${BINARY_NAME} PRIVATE "${APP_UPDATE_WINDOWS}/update_security.cpp")
+target_include_directories(${BINARY_NAME} PRIVATE "${APP_UPDATE_WINDOWS}")
+target_link_libraries(${BINARY_NAME} PRIVATE bcrypt wintrust crypt32)
+add_executable(update_helper WIN32
+  "${APP_UPDATE_WINDOWS}/update_helper.cpp"
+  "${APP_UPDATE_WINDOWS}/update_security.cpp")
+apply_standard_settings(update_helper)
+target_compile_definitions(update_helper PRIVATE NOMINMAX NDEBUG _ITERATOR_DEBUG_LEVEL=0)
+target_compile_options(update_helper PRIVATE "/U_DEBUG")
+target_link_libraries(update_helper PRIVATE bcrypt wintrust crypt32 shell32)
+# The helper is copied out of the installation directory and must not need
+# Flutter, plugin DLLs, or a Debug VC runtime after the application exits.
+set_property(TARGET update_helper PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
+add_dependencies(${BINARY_NAME} update_helper)
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)

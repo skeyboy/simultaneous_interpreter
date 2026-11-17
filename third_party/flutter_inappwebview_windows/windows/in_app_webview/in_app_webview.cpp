@@ -635,6 +635,15 @@ namespace flutter_inappwebview_plugin
 
             if (name.compare("callHandler") == 0 && body.contains("handlerName") && body.at("handlerName").is_string()) {
               auto handlerName = body.at("handlerName").get<std::string>();
+              if (handlerName == "appUpdate" || handlerName == "getFlutterVersion") {
+                // WebView-level messages must come from the current top-level
+                // document. Do not trust an origin/frame flag in the JS body.
+                wil::unique_cotaskmem_string messageSource, documentSource;
+                if (FAILED(args->get_Source(&messageSource)) || FAILED(sender->get_Source(&documentSource)) ||
+                    !messageSource || !documentSource || std::wstring(messageSource.get()) != documentSource.get()) {
+                  return S_OK;
+                }
+              }
               auto callHandlerID = body.at("_callHandlerID").is_number_integer() ? body.at("_callHandlerID").get<int64_t>() : 0;
               std::string handlerArgs = body.at("args").is_string() ? body.at("args").get<std::string>() : "";
 

@@ -1,5 +1,6 @@
 import 'dev/log_smoke_test.dart';
 import 'platform/windows/native_shortcut_transport.dart';
+import 'platform/windows/native_app_update.dart';
 import 'dev/window_lifecycle_smoke_test.dart';
 
 import 'dart:ui';
@@ -62,6 +63,7 @@ Future<void> bootstrap([List<String> arguments = const []]) async {
     closeConfirmation.finish('cancel');
     logger.info('Window preparing to exit', source: 'lifecycle');
     await NativeShortcutTransport.instance.close();
+    await NativeAppUpdate.instance.close();
     await logger.flush();
     // Unmount WebViews while their engines/texture registrars are still alive.
     runApp(const SizedBox.shrink());
@@ -72,6 +74,7 @@ Future<void> bootstrap([List<String> arguments = const []]) async {
   final windows = getIt<DesktopWindows>();
   final context = await windows.getContext();
   ownsWebHost = context['isMain'] == true;
+  await NativeAppUpdate.instance.initialize(ownsWebHost);
   if (ownsWebHost) webHost.install();
   await runWebRuntimeSmokeTest(ownsWebHost);
   await NativeShortcutTransport.instance.initialize(context['isMain'] == true);

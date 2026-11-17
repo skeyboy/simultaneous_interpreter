@@ -21,6 +21,8 @@ Future<void> main() async {
       '$root/modules/web_bridge_generator',
     ),
     (Platform.resolvedExecutable, ['test'], '$root/modules/web_server'),
+    (Platform.resolvedExecutable, ['test'], '$root/packages/app_update'),
+    ('node', ['tool/test_app_update_client.cjs'], root),
     (flutter, ['test', '--no-pub'], '$root/modules/interpretation'),
     (flutter, ['test', '--no-pub'], '$root/modules/logging'),
     (flutter, ['test', '--no-pub'], '$root/modules/shortcuts'),
@@ -87,6 +89,7 @@ Future<void> main() async {
     ('node', ['tool/test_i18n.cjs'], root),
     for (final name in [
       'bridge.js',
+      'app_update_smoke.js',
       'app.js',
       'window_demo.js',
       'microphone_demo.js',

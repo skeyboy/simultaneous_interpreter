@@ -1,0 +1,530 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:cryptography/cryptography.dart';
+import 'package:interpreter_app_update/interpreter_app_update.dart';
+import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
+import 'package:test/test.dart';
+
+final hostInfo = <String, Object?>{
+  'appId': 'simultaneous_interpreter',
+  'platform': 'windows',
+  'osArch': 'arm64',
+  'processArch': 'arm64',
+  'version': '1.0.0',
+  'buildNumber': 1,
+  'releaseSequence': 1,
+  'updateChannel': 'stable',
+  'appMode': 'release',
+  'packageLayout': 'arm64',
+  'osBuild': 22621,
+};
+Matcher fault(String code) =>
+    isA<UpdateFault>().having((fault) => fault.code, 'code', code);
+
+class FakePlatform implements UpdatePlatform {
+  bool busy = false;
+  int verifications = 0;
+  int handoffs = 0;
+  int exits = 0;
+  bool invalidInstaller = false;
+  int diskBytes = 1024 * 1024 * 1024;
+  UpdateJson? outcome;
+  @override
+  bool canInstall = true;
+  @override
+  UpdateJson info = {...hostInfo};
+  @override
+  Future<void> verifyInstaller(File file) async {
+    verifications++;
+    if (invalidInstaller)
+      throw const UpdateFault('PACKAGE_SIGNATURE_INVALID', 'Invalid signature');
+  }
+
+  @override
+  Future<bool> isBusy() async => busy;
+  @override
+  Future<int?> availableBytes(Directory directory) async => diskBytes;
+  @override
+  Future<void> handoff({
+    required File file,
+    required UpdateJson task,
+    required Directory directory,
+  }) async {
+    expect(await file.exists(), isTrue);
+    handoffs++;
+  }
+
+  @override
+  Future<void> exitApplication() async {
+    exits++;
+  }
+
+  @override
+  Future<UpdateJson?> installationResult(Directory directory) async => outcome;
+}
+
+class Fixture {
+  final bytes = utf8.encode('A complete release package for transport tests.');
+  late Directory directory;
+  late HttpServer server;
+  late KeyPair key;
+  late UpdateTrust trust;
+  late AppUpdateService service;
+  final platform = FakePlatform();
+  bool forbidden = false;
+  String rangeMode = 'full';
+  final ranges = <String?>[];
+  Future<void> start() async {
+    directory = await Directory.systemTemp.createTemp('app-update-test-');
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      ranges.add(request.headers.value(HttpHeaders.rangeHeader));
+      if (forbidden) {
+        request.response.statusCode = 403;
+      } else {
+        request.response.headers.set(HttpHeaders.etagHeader, '"immutable"');
+        final range = request.headers.value(HttpHeaders.rangeHeader);
+        if (range != null && rangeMode == 'rejectOnce') {
+          request.response.statusCode = 416;
+        } else if (range != null && ['resume', 'invalid'].contains(rangeMode)) {
+          final offset = int.parse(RegExp(r'\d+').firstMatch(range)![0]!);
+          request.response.statusCode = 206;
+          request.response.headers.set(
+            HttpHeaders.contentRangeHeader,
+            'bytes ${rangeMode == 'invalid' ? 0 : offset}-${bytes.length - 1}/${bytes.length}',
+          );
+          request.response.add(bytes.sublist(offset));
+        } else {
+          request.response.add(bytes);
+        }
+      }
+      await request.response.close();
+    });
+    key = await Ed25519().newKeyPairFromSeed(List.filled(32, 7));
+    final public = await key.extractPublicKey() as SimplePublicKey;
+    trust = UpdateTrust(
+      publicKeys: {'test': public.bytes},
+      downloadHosts: {'127.0.0.1'},
+      allowLoopbackHttpForTests: true,
+    );
+    service = createService();
+    await service.start();
+  }
+
+  AppUpdateService createService() => AppUpdateService(
+    platform: platform,
+    trust: trust,
+    store: UpdateStore(directory),
+  );
+  String get url => 'http://127.0.0.1:${server.port}/setup.exe?token=secret';
+  Future<UpdateJson> manifest({
+    UpdateJson changes = const {},
+    String? source,
+  }) async {
+    final data = {
+      'schemaVersion': 1,
+      'releaseId': 'arm64-2',
+      'appId': 'simultaneous_interpreter',
+      'channel': 'stable',
+      'appMode': 'release',
+      'platform': 'windows',
+      'arch': 'arm64',
+      'packageLayout': 'arm64',
+      'packageType': 'inno-exe',
+      'version': '1.1.0',
+      'buildNumber': 2,
+      'releaseSequence': 2,
+      'minOsBuildX64': 17763,
+      'minOsBuildArm64': 22000,
+      'minBridgeProtocolVersion': 1,
+      'sizeBytes': bytes.length,
+      'sha256': sha256.convert(bytes).toString(),
+      'expiresAt': '2099-01-01T00:00:00Z',
+      ...changes,
+    };
+    final payload = utf8.encode(source ?? jsonEncode(data));
+    final signature = await Ed25519().sign(payload, keyPair: key);
+    return {
+      'keyId': 'test',
+      'payloadBase64': base64Encode(payload),
+      'signatureBase64': base64Encode(signature.bytes),
+    };
+  }
+
+  Future<UpdateJson> download({
+    UpdateJson changes = const {},
+    String? operation,
+  }) async => updateObject(
+    await service.call({
+      'url': url,
+      'key': 'v1.1.0',
+      'signedManifest': await manifest(changes: changes),
+      if (operation != null) 'operationId': operation,
+    }, canControl: true),
+  );
+  Future<UpdateJson> state(String target) async {
+    if (service.snapshot?['state'] == target) return service.snapshot!;
+    return service.events
+        .firstWhere((value) => value['state'] == target)
+        .timeout(const Duration(seconds: 10));
+  }
+
+  Future<void> close() async {
+    await service.close();
+    await server.close(force: true);
+    await directory.delete(recursive: true);
+  }
+}
+
+void main() {
+  late Fixture f;
+  setUp(() async {
+    f = Fixture();
+    await f.start();
+  });
+  tearDown(() async {
+    await f.close();
+  });
+
+  test('download reports percent, verifies and waits for an explicit install command', () async {
+    final initial = await f.download();
+    final ready = await f.state('readyToInstall');
+    expect(initial['taskId'], ready['taskId']);
+    expect(ready['progress'], 100);
+    expect(ready['key'], '1.1.0');
+    expect(f.platform.handoffs, 0);
+    expect(f.platform.verifications, 1);
+    final disk = await File('${f.directory.path}/state.json').readAsString();
+    expect(disk, isNot(contains('token=secret')));
+    await f.service.call({
+      'action': 'defer',
+      'taskId': ready['taskId'],
+    }, canControl: true);
+    expect(f.platform.handoffs, 0);
+    await f.service.call({
+      'action': 'install',
+      'taskId': ready['taskId'],
+      'key': '1.1.0',
+    }, canControl: true);
+    await f.state('installerLaunched');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(f.platform.handoffs, 1);
+    expect(f.platform.exits, 1);
+    expect(f.platform.verifications, 2);
+  });
+
+  test('restarting revalidates ready package without retaining install authorization', () async {
+    await f.download();
+    await f.state('readyToInstall');
+    await f.service.close();
+    f.service = f.createService();
+    await f.service.start();
+    expect(f.service.snapshot!['state'], 'readyToInstall');
+    expect(f.platform.verifications, 2);
+    expect(f.platform.handoffs, 0);
+  });
+
+  test(
+    'idempotent retry returns same task and rejects a changed request',
+    () async {
+      final first = await f.download(operation: 'click-1');
+      final again = await f.download(operation: 'click-1');
+      expect(again['taskId'], first['taskId']);
+      await expectLater(
+        f.service.call({
+          'url': f.url,
+          'key': '1.1.0',
+          'operationId': 'click-1',
+          'signedManifest': await f.manifest(),
+        }, canControl: true),
+        throwsA(fault('INVALID_REQUEST')),
+      );
+    },
+  );
+
+  test(
+    'busy, wrong version, and secondary-window install requests are rejected',
+    () async {
+      final task = await f.download();
+      await f.state('readyToInstall');
+      final request = {
+        'action': 'install',
+        'taskId': task['taskId'],
+        'key': '1.1.0',
+      };
+      await expectLater(
+        f.service.call(request, canControl: false),
+        throwsA(fault('FORBIDDEN')),
+      );
+      await expectLater(
+        f.service.call({...request, 'key': '2.0.0'}, canControl: true),
+        throwsA(fault('INVALID_REQUEST')),
+      );
+      f.platform.busy = true;
+      await expectLater(
+        f.service.call(request, canControl: true),
+        throwsA(fault('APP_BUSY')),
+      );
+      expect(f.service.snapshot!['state'], 'readyToInstall');
+    },
+  );
+
+  test('tampered and cross-platform manifests are rejected before a network request', () async {
+    final manifest = await f.manifest();
+    manifest['payloadBase64'] = base64Encode(utf8.encode('{}'));
+    await expectLater(
+      f.service.call({
+        'url': f.url,
+        'key': '1.1.0',
+        'signedManifest': manifest,
+      }, canControl: true),
+      throwsA(fault('INVALID_MANIFEST_SIGNATURE')),
+    );
+    await expectLater(
+      f.download(changes: {'platform': 'android'}),
+      throwsA(fault('INCOMPATIBLE_PACKAGE')),
+    );
+    expect(f.ranges, isEmpty);
+  });
+
+  test(
+    'valid signatures do not permit duplicate JSON keys or expired manifests',
+    () async {
+      await expectLater(
+        UpdateManifest.verify(
+          await f.manifest(source: '{"schemaVersion":1,"schemaVersion":1}'),
+          f.trust,
+          hostInfo,
+        ),
+        throwsA(fault('INVALID_MANIFEST_SIGNATURE')),
+      );
+      await expectLater(
+        f.download(changes: {'expiresAt': '2020-01-01T00:00:00Z'}),
+        throwsA(fault('MANIFEST_EXPIRED')),
+      );
+    },
+  );
+
+  test(
+    'only signed newer releases and approved origins can create a task',
+    () async {
+      await expectLater(
+        f.download(changes: {'releaseSequence': 1}),
+        throwsA(fault('DOWNGRADE_REJECTED')),
+      );
+      await expectLater(
+        f.service.call({
+          'url': 'file:///C:/test.exe',
+          'key': '1.1.0',
+        }, canControl: true),
+        throwsA(fault('UNTRUSTED_SOURCE')),
+      );
+      await expectLater(
+        f.service.call({'url': f.url, 'key': '1.1.0'}, canControl: true),
+        throwsA(fault('RELEASE_METADATA_REQUIRED')),
+      );
+    },
+  );
+
+  test(
+    'corrupt content and invalid installer signature never become installable',
+    () async {
+      await f.download(changes: {'sha256': '0' * 64});
+      expect(
+        (await f.state('failed'))['error'],
+        containsPair('code', 'PACKAGE_HASH_MISMATCH'),
+      );
+      expect(f.platform.handoffs, 0);
+      expect(f.platform.verifications, 0);
+    },
+  );
+
+  test('package signature failure is an asynchronous terminal error', () async {
+    f.platform.invalidInstaller = true;
+    await f.download();
+    expect(
+      (await f.state('failed'))['error'],
+      containsPair('code', 'PACKAGE_SIGNATURE_INVALID'),
+    );
+  });
+
+  test('expired URL pauses and can resume with a fresh URL', () async {
+    f.forbidden = true;
+    final task = await f.download();
+    expect(
+      (await f.state('paused'))['error'],
+      containsPair('code', 'DOWNLOAD_URL_EXPIRED'),
+    );
+    f.forbidden = false;
+    await f.service.call({
+      'action': 'resume',
+      'taskId': task['taskId'],
+      'url': f.url,
+    }, canControl: true);
+    await f.state('readyToInstall');
+  });
+
+  test(
+    'cancelled release can be downloaded again without allowing a downgrade',
+    () async {
+      final task = await f.download();
+      await f.state('readyToInstall');
+      await f.service.call({
+        'action': 'cancel',
+        'taskId': task['taskId'],
+      }, canControl: true);
+      final next = await f.download();
+      expect(next['taskId'], isNot(task['taskId']));
+      await f.state('readyToInstall');
+    },
+  );
+
+  test('HTTP 200 replaces partial content instead of appending it', () async {
+    final file = File('${f.directory.path}/partial');
+    await file.writeAsBytes(f.bytes.take(10).toList());
+    await UpdateDownload(f.trust).run(
+      url: Uri.parse(f.url),
+      file: file,
+      size: f.bytes.length,
+      etag: '"immutable"',
+      onProgress: (_, _) {},
+    );
+    expect(f.ranges.single, 'bytes=10-');
+    expect(await file.readAsBytes(), f.bytes);
+  });
+
+  for (final mode in ['resume', 'rejectOnce', 'invalid']) {
+    test('HTTP Range $mode maintains complete-file integrity', () async {
+      f.rangeMode = mode;
+      final file = File('${f.directory.path}/partial');
+      await file.writeAsBytes(f.bytes.take(10).toList());
+      final operation = UpdateDownload(f.trust).run(
+        url: Uri.parse(f.url),
+        file: file,
+        size: f.bytes.length,
+        etag: '"immutable"',
+        onProgress: (_, _) {},
+      );
+      if (mode == 'invalid') {
+        await expectLater(
+          operation,
+          throwsA(fault('INVALID_DOWNLOAD_RESPONSE')),
+        );
+      } else {
+        await operation;
+        expect(await file.readAsBytes(), f.bytes);
+        expect(
+          f.ranges,
+          mode == 'rejectOnce' ? ['bytes=10-', null] : ['bytes=10-'],
+        );
+      }
+    });
+  }
+  test(
+    'immediate pause cancels a queued worker and resumes explicitly',
+    () async {
+      final task = await f.download();
+      await f.service.call({
+        'action': 'pause',
+        'taskId': task['taskId'],
+      }, canControl: true);
+      expect(f.service.snapshot!['state'], 'paused');
+      await f.service.call({
+        'action': 'resume',
+        'taskId': task['taskId'],
+        'url': f.url,
+      }, canControl: true);
+      await f.state('readyToInstall');
+    },
+  );
+  test('a ready package modified before install is rejected', () async {
+    final task = await f.download();
+    await f.state('readyToInstall');
+    await File('${f.directory.path}/${task['taskId']}/setup.exe')
+        .writeAsBytes(List.filled(f.bytes.length, 0));
+    await f.service.call({
+      'action': 'install',
+      'taskId': task['taskId'],
+      'key': '1.1.0',
+    }, canControl: true);
+    expect(
+      (await f.state('failed'))['error'],
+      containsPair('code', 'PACKAGE_HASH_MISMATCH'),
+    );
+    expect(f.platform.handoffs, 0);
+  });
+  test('malformed persisted state is quarantined without failing application startup', () async {
+    await f.service.close();
+    await File('${f.directory.path}/state.json').writeAsString('{bad');
+    f.service = f.createService();
+    await f.service.start();
+    expect(f.service.snapshot, isNull);
+    expect(
+      await f.directory
+          .list()
+          .where((file) => file.path.endsWith('.corrupt'))
+          .length,
+      1,
+    );
+  });
+  test(
+    'cancelled installer preserves a verified package for explicit retry',
+    () async {
+      final task = await f.download();
+      await f.state('readyToInstall');
+      await f.service.call({
+        'action': 'install',
+        'taskId': task['taskId'],
+        'key': '1.1.0',
+      }, canControl: true);
+      await f.state('installerLaunched');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await f.service.close();
+      f.platform.outcome = {'state': 'cancelled', 'code': 'INSTALL_CANCELLED'};
+      f.service = f.createService();
+      await f.service.start();
+      expect(f.service.snapshot!['state'], 'readyToInstall');
+      expect(
+        f.service.snapshot!['error'],
+        containsPair('code', 'INSTALL_CANCELLED'),
+      );
+      expect(f.platform.handoffs, 1);
+    },
+  );
+  test('insufficient space rejects a release before downloading', () async {
+    f.platform.diskBytes = 0;
+    await expectLater(f.download(), throwsA(fault('DISK_SPACE_INSUFFICIENT')));
+    expect(f.ranges, isEmpty);
+  });
+  test('pause cancels a long server-requested retry delay promptly', () async {
+    final download = UpdateDownload(f.trust);
+    final pending = download.waitForRetry(const Duration(seconds: 60));
+    download.abort();
+    await pending.timeout(const Duration(seconds: 1));
+    expect(download.cancelled, isTrue);
+  });
+  test(
+    'raw handlers preserve Android argument shape and return JSON directly',
+    () async {
+      final registry = BridgeRegistry();
+      registerAppUpdateHandlers(
+        registry,
+        getVersion: () async => f.service.info,
+        update: (data) => f.service.call(data, canControl: true),
+      );
+      final version = updateObject(
+        await registry.dispatchJavaScriptHandler('getFlutterVersion', []),
+      );
+      expect(version['version'], '1.0.0');
+      expect(version, isNot(contains('ok')));
+      await expectLater(
+        registry.dispatchJavaScriptHandler('appUpdate', []),
+        throwsA(fault('INVALID_REQUEST')),
+      );
+      registry.dispose();
+    },
+  );
+}
