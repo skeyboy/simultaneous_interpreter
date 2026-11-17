@@ -3,6 +3,15 @@ import 'dart:io';
 Future<void> main() async {
   final root = File.fromUri(Platform.script).parent.parent.path;
   final flutter = Platform.isWindows ? 'flutter.bat' : 'flutter';
+  // Match CI's pwsh host when available. Launching Windows PowerShell from a
+  // PowerShell 7 environment can break module autoloading (e.g. Get-FileHash).
+  // Keep the inbox shell as a fallback for Windows machines without pwsh.
+  final powershell =
+      Platform.isWindows &&
+          Process.runSync('where.exe', ['pwsh.exe']).exitCode == 0
+      ? 'pwsh.exe'
+      : 'powershell.exe';
+  if (Platform.isWindows) stdout.writeln('PowerShell checks: $powershell');
   final checks = <(String, List<String>, String)>[
     (flutter, ['analyze', '--no-pub'], root),
     (Platform.resolvedExecutable, ['test'], '$root/modules/web_bridge'),
@@ -29,7 +38,7 @@ Future<void> main() async {
     ('node', ['tool/test_web_shortcut_demo.cjs'], root),
     if (Platform.isWindows)
       (
-        'powershell.exe',
+        powershell,
         [
           '-NoProfile',
           '-ExecutionPolicy',
@@ -41,7 +50,7 @@ Future<void> main() async {
       ),
     if (Platform.isWindows)
       (
-        'powershell.exe',
+        powershell,
         [
           '-NoProfile',
           '-ExecutionPolicy',
@@ -53,7 +62,7 @@ Future<void> main() async {
       ),
     if (Platform.isWindows)
       (
-        'powershell.exe',
+        powershell,
         [
           '-NoProfile',
           '-ExecutionPolicy',
@@ -65,7 +74,7 @@ Future<void> main() async {
       ),
     if (Platform.isWindows)
       (
-        'powershell.exe',
+        powershell,
         [
           '-NoProfile',
           '-ExecutionPolicy',

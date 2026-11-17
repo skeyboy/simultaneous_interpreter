@@ -42,6 +42,10 @@ Windows runner 的 TEMP 可能使用 `RUNNER~1` 等 8.3 短路径，而 Git 返�
 所有权文件、独立 `.git` 和符号链接检查仍保留。集成测试在支持短文件名的 Windows
 卷上主动使用短路径，覆盖该 CI 环境差异。
 
+`tool/check.dart` 优先使用已安装的 PowerShell 7（`pwsh.exe`）运行 Windows 打包回归，
+与 Actions 的 `shell: pwsh` 保持一致，避免跨版本模块自动加载差异导致 `Get-FileHash`
+不可用。没有安装 PowerShell 7 的本地机器仍回退到系统 Windows PowerShell。
+
 ## 本地构建
 
 在真实 Git 工作区中生成资源：
