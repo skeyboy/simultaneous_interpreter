@@ -44,6 +44,18 @@ Future<void> main() async {
           '-ExecutionPolicy',
           'Bypass',
           '-File',
+          'tool/test_package_preflight.ps1',
+        ],
+        root,
+      ),
+    if (Platform.isWindows)
+      (
+        powershell,
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
           'tool/test_universal_payload.ps1',
         ],
         root,

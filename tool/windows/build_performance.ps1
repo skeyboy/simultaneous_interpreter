@@ -1,4 +1,19 @@
 # Shared by both local packaging entry points; compatible with PowerShell 5.1.
+function Open-PackageToolCacheLock {
+    param([string]$Path, [ValidateRange(0,60)][int]$WaitSeconds = 10)
+    $deadline = [DateTime]::UtcNow.AddSeconds($WaitSeconds)
+    while ($true) {
+        try { return [IO.File]::Open($Path, 'OpenOrCreate', 'ReadWrite', 'None') }
+        catch [IO.IOException] {
+            $cause = $_.Exception
+            while ($cause.InnerException) { $cause = $cause.InnerException }
+            if (($cause.HResult -band 0xffff) -notin @(32,33)) { throw }
+            if ([DateTime]::UtcNow -ge $deadline) { throw "Packaging tool cache is busy: $Path. Retry after the other task completes." }
+            Start-Sleep -Milliseconds 100
+        }
+    }
+}
+
 function Add-PackageTiming($Phases, $Watch, [string]$Name) {
     $seconds = [Math]::Round($Watch.Elapsed.TotalSeconds, 3)
     $Phases.Add([pscustomobject]@{ name=$Name; seconds=$seconds })
@@ -7,10 +22,10 @@ function Add-PackageTiming($Phases, $Watch, [string]$Name) {
 }
 
 function Get-CachedWebViewBootstrapper {
-    param([switch]$Refresh, [string]$CacheDirectory = '')
+    param([switch]$Refresh, [string]$CacheDirectory = '', [ValidateRange(0,60)][int]$LockWaitSeconds = 10)
     $directory = if ($CacheDirectory) { $CacheDirectory } else { Join-Path $env:LOCALAPPDATA 'SimultaneousInterpreter/build-cache/tools' }
     New-Item -ItemType Directory -Force $directory | Out-Null
-    $lock = [IO.File]::Open((Join-Path $directory 'webview.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+    $lock = Open-PackageToolCacheLock -Path (Join-Path $directory 'webview.lock') -WaitSeconds $LockWaitSeconds
     try {
         $target = Join-Path $directory 'MicrosoftEdgeWebview2Setup.exe'
         $valid = $false

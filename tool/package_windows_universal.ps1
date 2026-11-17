@@ -6,6 +6,9 @@ param(
     [string]$OutputDirectory = '',
     [string]$IsccPath = '',
     [string]$StartupUrl = '',
+    [string]$StageRoot = '',
+    [switch]$RepairDependencies,
+    [switch]$PreflightOnly,
     [switch]$ValidateOnly,
     [ValidateSet('release','fast')][string]$Compression = 'release'
 )
@@ -13,12 +16,17 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'windows/build_performance.ps1')
 . (Join-Path $PSScriptRoot 'windows/startup_config.ps1')
 . (Join-Path $PSScriptRoot 'windows/universal_payload.ps1')
+. (Join-Path $PSScriptRoot 'windows/package_preflight.ps1')
 $StartupUrl = Get-WindowsStartupUrl $StartupUrl
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).ProviderPath
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root 'dist/windows' }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
-$stage = Join-Path $env:TEMP ('si-universal-' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $stage | Out-Null
+$preflight = Invoke-WindowsPackagePreflight -Workspace $root -Operation universal -Architecture universal -BuildMode $BuildMode `
+    -OutputDirectory $OutputDirectory -StageRoot $StageRoot -IsccPath $IsccPath -SkipInstaller:$ValidateOnly `
+    -InputPackages @($X64Package, $Arm64Package) -RepairDependencies:$RepairDependencies
+if ($PreflightOnly) { Write-Host "Preflight report: $($preflight.reportPath)"; return }
+$IsccPath = $preflight.IsccPath
+$stage = $preflight.StagePath
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $packageTimings = [Collections.Generic.List[object]]::new()
 $totalWatch = [Diagnostics.Stopwatch]::StartNew()
@@ -38,6 +46,7 @@ function Expand-VerifiedPackage([string]$Package, [string]$Architecture) {
                 throw "Unsafe ZIP entry: $($entry.FullName)"
             }
         }
+        Assert-PackageSourcePaths -Directory $destination -RelativePaths @($archive.Entries | Where-Object { -not $_.FullName.EndsWith('/') } | ForEach-Object FullName)
     } finally { $archive.Dispose() }
     Expand-Archive -LiteralPath $packagePath -DestinationPath $destination
     $folders = @(Get-ChildItem -LiteralPath $destination)
@@ -131,23 +140,8 @@ if ($ValidateOnly) {
     return
 }
 
-if (-not $IsccPath) {
-    $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-    if ($compiler) { $IsccPath = $compiler.Source }
-    foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles, (Join-Path $env:LOCALAPPDATA 'Programs'))) {
-        if (-not $IsccPath -and $base) {
-            foreach ($folder in @('Inno Setup 7', 'Inno Setup 6')) {
-                $candidate = Join-Path $base "$folder/ISCC.exe"
-                if (-not $IsccPath -and (Test-Path -LiteralPath $candidate)) { $IsccPath = $candidate }
-            }
-        }
-    }
-}
-if (-not $IsccPath -or -not (Test-Path -LiteralPath $IsccPath)) {
-    throw 'Payloads verified. Install Inno Setup 6.3+ or pass -IsccPath to compile the universal installer.'
-}
 $bootstrapper = Join-Path $stage 'MicrosoftEdgeWebview2Setup.exe'
-Copy-Item -LiteralPath (Get-CachedWebViewBootstrapper) -Destination $bootstrapper
+Copy-Item -LiteralPath $preflight.Bootstrapper -Destination $bootstrapper
 $signature = Get-AuthenticodeSignature -FilePath $bootstrapper
 if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
     throw 'WebView2 bootstrapper does not have a valid Microsoft signature.'
@@ -163,8 +157,7 @@ $arguments = @(
     "/DOutputDir=$OutputDirectory", "/DPackageName=$packageName", "/DWebViewBootstrapper=$bootstrapper",
     (Join-Path $PSScriptRoot 'windows/installer.iss')
 )
-& $IsccPath @arguments
-if ($LASTEXITCODE -ne 0) { throw 'Universal installer compilation failed.' }
+Invoke-PackageInstaller -Compiler $IsccPath -Arguments $arguments -LogPath (Join-Path $OutputDirectory "$packageName.inno.log")
 Add-PackageTiming $packageTimings $phaseWatch 'inno-setup'
 $installer = Join-Path $OutputDirectory "$packageName-setup.exe"
 if (-not (Test-Path -LiteralPath $installer)) { throw 'Universal installer output is missing.' }

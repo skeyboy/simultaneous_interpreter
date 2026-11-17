@@ -65,6 +65,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Preflight Web build dependencies
+        shell: pwsh
+        run: ./tool/check_windows_package.ps1 -Operation web -BuildMode release -Workspace $env:GITHUB_WORKSPACE
       - name: Build Web resources once for both architectures
         shell: pwsh
         env:
@@ -84,6 +87,13 @@ jobs:
           name: interpreter-web-release
           path: build/web-artifact/
           if-no-files-found: error
+      - name: Upload Web preflight diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: packaging-diagnostics-web
+          path: build/package-preflight/
+          if-no-files-found: ignore
   version:
     runs-on: windows-2022
     outputs:
@@ -149,18 +159,13 @@ jobs:
           }
           $version = (& $dart --version 2>&1 | Out-String)
           if ($LASTEXITCODE -ne 0 -or $version -notmatch 'windows_arm64') { throw "Expected native ARM64 Dart: $version" }
-      - name: Install packaging tools
+      - name: Preflight packaging dependencies and capabilities
         shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+          PACKAGE_BUILD: ${{ needs.version.outputs.build }}
         run: |
-          . ./tool/windows/inno_setup.ps1
-          $iscc = Ensure-CompatibleInnoSetup
-          (Split-Path $iscc -Parent) | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-          if (-not (Get-Command nuget -ErrorAction SilentlyContinue)) {
-            $nugetDir = Join-Path $env:RUNNER_TEMP 'nuget'
-            New-Item -ItemType Directory -Force -Path $nugetDir | Out-Null
-            Invoke-WebRequest https://dist.nuget.org/win-x86-commandline/v6.12.1/nuget.exe -OutFile (Join-Path $nugetDir 'nuget.exe')
-            $nugetDir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-          }
+          ./tool/check_windows_package.ps1 -Workspace $env:GITHUB_WORKSPACE -Architecture '${{ matrix.architecture }}' -ReleaseVersion $env:RELEASE_VERSION -BuildNumber ([int]$env:PACKAGE_BUILD) -PrebuiltWebDirectory "$env:GITHUB_WORKSPACE/build/web-artifact" -RepairDependencies -ExportCiPaths
       - run: flutter pub get
       - run: dart run tool/generate.dart
       - run: dart run tool/check.dart
@@ -171,7 +176,20 @@ jobs:
           RELEASE_VERSION: ${{ needs.version.outputs.version }}
           PACKAGE_BUILD: ${{ needs.version.outputs.build }}
         run: ./tool/package_windows.ps1 -Architecture '${{ matrix.architecture }}' -StartupUrl $env:STARTUP_URL -ReleaseVersion $env:RELEASE_VERSION -BuildNumber ([int]$env:PACKAGE_BUILD) -PrebuiltWebDirectory "$env:GITHUB_WORKSPACE/build/web-artifact"
-      - run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tool/test_windows_webview_callback.ps1 -Workspace "$env:GITHUB_WORKSPACE" -Architecture ${{ matrix.architecture }}
+      - name: Native WebView callback regression
+        shell: pwsh
+        run: ./tool/test_windows_webview_callback.ps1 -Workspace "$env:GITHUB_WORKSPACE" -Architecture ${{ matrix.architecture }}
+      - name: Upload packaging diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: packaging-diagnostics-${{ matrix.architecture }}
+          path: |
+            build/package-preflight/
+            dist/windows/*.inno.log
+            dist/windows/*.native-dependencies.json
+            dist/windows/*.timings.json
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: simultaneous-interpreter-windows-${{ matrix.architecture }}
@@ -190,12 +208,11 @@ jobs:
           pattern: simultaneous-interpreter-windows-*
           merge-multiple: true
           path: build/windows-inputs
-      - name: Install Inno Setup
+      - name: Preflight universal installer dependencies and inputs
         shell: pwsh
         run: |
-          . ./tool/windows/inno_setup.ps1
-          $iscc = Ensure-CompatibleInnoSetup
-          (Split-Path $iscc -Parent) | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          $inputs = @(Get-ChildItem build/windows-inputs/*-portable.zip -File | ForEach-Object FullName)
+          ./tool/check_windows_package.ps1 -Operation universal -Architecture universal -Workspace $env:GITHUB_WORKSPACE -InputPackages $inputs -RepairDependencies -ExportCiPaths
       - name: Build universal installer
         shell: pwsh
         env:
@@ -210,3 +227,12 @@ jobs:
           name: simultaneous-interpreter-windows-universal
           path: dist/windows/
           if-no-files-found: error
+      - name: Upload universal packaging diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: packaging-diagnostics-universal
+          path: |
+            build/package-preflight/
+            dist/windows/*.inno.log
+          if-no-files-found: ignore
