@@ -1,4 +1,4 @@
-/// Injected before page scripts. Update checks/download decisions stay in Web.
+/// Web checks and starts downloads; the app installs verified packages automatically.
 /// This namespaced API does not replace callHandler or the existing Android hook.
 const appUpdateWebClientScript = r'''
 (() => {
@@ -71,13 +71,15 @@ const appUpdateWebClientScript = r'''
       return {...release, version:displayVersion};
     },
     download: (release, operationId) => command({action:'download',
-      url:release.download.url, key:release.version || release.versionNumber,
-      signedManifest:release.signedManifest, operationId}),
+      url:release.url || release.download?.url, key:release.key || release.version || release.versionNumber,
+      ...(release.signedManifest ? {signedManifest:release.signedManifest} : {}), operationId}),
     command,
     getState: () => command({action:'getState'}),
     pause: taskId => command({action:'pause',taskId}),
     resume: (taskId,url) => command({action:'resume',taskId,...(url ? {url} : {})}),
     cancel: taskId => command({action:'cancel',taskId}),
+    // Legacy helpers: defer is rejected by auto-install hosts; install retries
+    // a blocked/cancelled installation and is never required after download.
     defer: taskId => command({action:'defer',taskId}),
     install: (taskId,key,operationId) => command({action:'install',taskId,key,operationId})
   });

@@ -7,7 +7,7 @@ const source = dart.match(/r'''([\s\S]*?)'''/)[1];
 async function main() {
   let receive;
   const calls = [];
-  const info = {platform:'windows',version:'1.0.0',buildNumber:1,updateChannel:'stable'};
+  const info = {platform:'windows',version:'1.0.0',buildNumber:1,updateChannel:'stable',capabilities:{autoInstallAfterDownload:true}};
   let response = {hasUpdate:true,download:{url:'https://cdn.example.com/setup.exe'},signedManifest:{
     payloadBase64:Buffer.from(JSON.stringify({version:'1.1.0'})).toString('base64')
   }};
@@ -31,6 +31,7 @@ async function main() {
   // Bridge can appear after document-start injection.
   window.flutter_inappwebview = bridge;
   const release = await client.check('/check');
+  assert.equal((await client.version()).capabilities.autoInstallAfterDownload,true);
   assert.equal(release.version,'1.1.0');
   await client.download(release,'download-once');
   assert.equal(calls.at(-1).args[0].key,'1.1.0');
@@ -52,6 +53,6 @@ async function main() {
   await assert.rejects(client.check('http://untrusted.example.com/check'),/UNTRUSTED_CHECK_URL/);
   response = {code:4};
   await assert.rejects(client.check('/check'),/UPDATE_CHECK_FAILED/);
-  console.log('App update Web client: late bridge, version check, Android shape, percent, revisions and explicit install passed.');
+  console.log('App update Web client: version check, auto-install capability, download without confirmation, revisions and legacy retry passed.');
 }
 main().catch(error=>{console.error(error);process.exitCode=1});

@@ -26,7 +26,7 @@
 | `appUpdate` | `{url, key}` | 请求更新 |
 | `payment` / `apple/payment` | 业务对象 | 请求支付 |
 
-2026-11-17 复核本地 Web Android 更新源码：`appUpdate` 的 `key` 为 `latestVersion`（目标版本），`apkDownloadProgress.data.progress` 按 0～100 百分比消费；`getFlutterVersion` 对应 `version` 事件的 `{version,build,channel}`。Windows 宿主已通过 [更新模块](../packages/app_update/README.md) 注册这两个 handler，新增显式安装控制及状态事件。仅 `{url,key}` 而无可信发布元数据时不会执行更新；原 Web 更新弹窗仍需按能力接入 Windows 分支。详细设计见 [应用更新方案](app-update-plan.md)。
+2026-11-17 复核本地 Web Android 更新源码：`appUpdate` 的 `key` 为 `latestVersion`（目标版本），`apkDownloadProgress.data.progress` 按 0～100 百分比消费；`getFlutterVersion` 对应 `version` 事件的 `{version,build,channel}`。Windows 宿主已通过 [更新模块](../packages/app_update/README.md) 注册这两个 handler，下载校验完成后自动安装并重启，并回传状态事件。当前默认直接接受 `{url,key}`，无需签名配置；文件类型在下载完成、进入安装阶段时检查；原 Web 更新弹窗仍需按能力接入 Windows 分支。详细设计见 [应用更新方案](app-update-plan.md)。
 
 ## 已接入的同传窗口指令
 

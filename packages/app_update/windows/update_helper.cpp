@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <string>
 #include <cstdio>
+#include <cwchar>
 
 namespace {
 void Result(const std::wstring& directory, const char* state, const char* code) {
@@ -20,7 +21,16 @@ bool Launch(const std::wstring& file, const std::wstring& arguments, bool wait, 
   PROCESS_INFORMATION process{};
   const auto directory = std::filesystem::path(file).parent_path().wstring();
   if (!::CreateProcessW(file.c_str(), command.data(), nullptr, nullptr, FALSE, 0,
-      nullptr, directory.c_str(), &startup, &process)) return false;
+      nullptr, directory.c_str(), &startup, &process)) {
+    if (::GetLastError() != ERROR_ELEVATION_REQUIRED) return false;
+    SHELLEXECUTEINFOW elevated{}; elevated.cbSize=sizeof(elevated);
+    elevated.fMask=SEE_MASK_NOCLOSEPROCESS; elevated.lpVerb=L"runas";
+    elevated.lpFile=file.c_str(); elevated.lpParameters=arguments.c_str();
+    elevated.lpDirectory=directory.c_str(); elevated.nShow=SW_SHOWNORMAL;
+    if(!::ShellExecuteExW(&elevated) || !elevated.hProcess) return false;
+    if(wait){::WaitForSingleObject(elevated.hProcess,INFINITE);::GetExitCodeProcess(elevated.hProcess,&code);}
+    ::CloseHandle(elevated.hProcess); return true;
+  }
   ::CloseHandle(process.hThread);
   if (wait) { ::WaitForSingleObject(process.hProcess, INFINITE); ::GetExitCodeProcess(process.hProcess, &code); }
   ::CloseHandle(process.hProcess);
@@ -38,11 +48,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, wchar_t*, int) {
   ::LocalFree(arguments);
   app_update::Handoff request{};
   DWORD received = 0;
-  const bool read = ::ReadFile(pipe, &request, sizeof(request), &received, nullptr) && received == sizeof(request);
+  bool read = true;
+  while (received < sizeof(request)) {
+    DWORD chunk = 0;
+    if (!::ReadFile(pipe, reinterpret_cast<BYTE*>(&request) + received,
+        static_cast<DWORD>(sizeof(request)) - received, &chunk, nullptr) || !chunk) {
+      read = false; break;
+    }
+    received += chunk;
+  }
   ::CloseHandle(pipe);
-  if (!read || request.magic != 0x53495531 || request.package[app_update::kPathSize - 1] ||
-      request.restart[app_update::kPathSize - 1] || request.directory[app_update::kPathSize - 1] ||
-      request.sha256[64] || request.signers[1023]) return 2;
+  if (!read) return 20;
+  if (request.magic != 0x53495531) return 21;
+  // Debug CRT wcscpy_s fills unused buffer bytes with 0xFE. A valid string
+  // needs a bounded terminator, not a zero in the final slot of its capacity.
+  if (!std::wmemchr(request.package, L'\0', app_update::kPathSize)) return 22;
+  if (!std::wmemchr(request.restart, L'\0', app_update::kPathSize)) return 23;
+  if (!std::wmemchr(request.directory, L'\0', app_update::kPathSize)) return 24;
+  if (!std::wmemchr(request.sha256, L'\0', 65)) return 25;
+  if (!std::wmemchr(request.signers, L'\0', 1024)) return 26;
   // ACK only after retaining the actual process handle and reading the full job.
   if (!::SetEvent(ready)) return 3;
   ::CloseHandle(ready);
@@ -60,7 +84,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, wchar_t*, int) {
   HANDLE package = ::CreateFileW(request.package, GENERIC_READ, FILE_SHARE_READ,
       nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
   if (package == INVALID_HANDLE_VALUE || app_update::HashFile(package) != request.sha256 ||
-      !app_update::VerifyPublisher(request.package, request.signers)) {
+      (request.verify_signature && !app_update::VerifyPublisher(request.package, request.signers))) {
     if (package != INVALID_HANDLE_VALUE) ::CloseHandle(package);
     Result(request.directory, "failed", "PACKAGE_SIGNATURE_INVALID");
     ::CloseHandle(lock);
@@ -72,7 +96,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, wchar_t*, int) {
   const auto log = (std::filesystem::path(request.directory) / L"install.log").wstring();
   DWORD code = 0;
   const bool launched = Launch(request.package,
-      L"/APPUPDATE=1 /NORESTART /NORESTARTAPPLICATIONS /RESTARTEXITCODE=3010 /LOG=\"" + log + L"\"", true, code);
+      L"/SILENT /SP- /APPUPDATE=1 /NORESTART /NORESTARTAPPLICATIONS /RESTARTEXITCODE=3010 /LOG=\"" + log + L"\"", true, code);
   ::CloseHandle(package);
   if (!launched) Result(request.directory, "failed", "INSTALLER_LAUNCH_FAILED");
   else if (code == 3010) Result(request.directory, "awaitingRestart", "SYSTEM_RESTART_REQUIRED");

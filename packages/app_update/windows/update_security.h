@@ -6,6 +6,7 @@ namespace app_update {
 constexpr size_t kPathSize = 2048;
 struct Handoff {
   DWORD magic = 0x53495531;
+  bool verify_signature = true;
   wchar_t package[kPathSize]{};
   wchar_t restart[kPathSize]{};
   wchar_t directory[kPathSize]{};

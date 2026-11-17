@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cryptography/cryptography.dart';
 
@@ -9,6 +10,7 @@ class UpdateTrust {
     required Map<String, List<int>> publicKeys,
     required Set<String> downloadHosts,
     this.allowLoopbackHttpForTests = false,
+    this.allowUnsignedReleases = false,
   }) : publicKeys = Map.unmodifiable(
          publicKeys.map(
            (key, value) => MapEntry(key, List<int>.unmodifiable(value)),
@@ -20,7 +22,10 @@ class UpdateTrust {
   final Map<String, List<int>> publicKeys;
   final Set<String> downloadHosts;
   final bool allowLoopbackHttpForTests;
-  bool get enabled => publicKeys.isNotEmpty && downloadHosts.isNotEmpty;
+  final bool allowUnsignedReleases;
+  bool get enabled =>
+      (allowUnsignedReleases || publicKeys.isNotEmpty) &&
+      downloadHosts.isNotEmpty;
   Uri validateUrl(String input) {
     final uri = Uri.tryParse(input);
     final testHttp =
@@ -52,6 +57,93 @@ class UpdateManifest {
   String get sha256 => data['sha256'] as String;
   int get size => data['sizeBytes'] as int;
   int get sequence => data['releaseSequence'] as int;
+  bool get unsigned => signed['unsigned'] == true;
+
+  UpdateManifest withHash(String hash) {
+    final next = {...data, 'sha256': hash};
+    return UpdateManifest._(
+      Map.unmodifiable(next),
+      Map.unmodifiable({
+        'unsigned': true,
+        'payloadBase64': base64Encode(utf8.encode(jsonEncode(next))),
+      }),
+    );
+  }
+
+  static Future<UpdateManifest> fromUrl(
+    Uri url,
+    String version,
+    UpdateTrust trust,
+    UpdateJson host,
+    int sequence,
+  ) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    var address = url;
+    int size = 0;
+    try {
+      for (var attempt = 0; attempt < 3; attempt++) {
+        final request = await client.headUrl(
+          trust.validateUrl(address.toString()),
+        );
+        request.followRedirects = false;
+        final response = await request.close().timeout(
+          const Duration(seconds: 5),
+        );
+        final location = response.headers.value(HttpHeaders.locationHeader);
+        if ([301, 302, 303, 307, 308].contains(response.statusCode) &&
+            location != null) {
+          address = trust.validateUrl(address.resolve(location).toString());
+          continue;
+        }
+        if (response.statusCode != 200) {
+          throw UpdateFault(
+            'DOWNLOAD_HTTP_ERROR',
+            'Installer URL returned HTTP ${response.statusCode}',
+          );
+        }
+        size = response.contentLength;
+        break;
+      }
+    } finally {
+      client.close(force: true);
+    }
+    if (size <= 0)
+      throw const UpdateFault(
+        'DOWNLOAD_SIZE_UNAVAILABLE',
+        'Installer server did not provide its file size',
+      );
+    final data = <String, Object?>{
+      'schemaVersion': 1,
+      'releaseId': 'url-$version-$sequence',
+      'appId': host['appId'],
+      'channel': host['updateChannel'],
+      'appMode': host['appMode'],
+      'platform': host['platform'],
+      'arch': host['processArch'],
+      'packageLayout': host['packageLayout'],
+      'packageType': 'inno-exe',
+      'version': version,
+      'buildNumber': sequence,
+      'releaseSequence': sequence,
+      'minOsBuildX64': 0,
+      'minOsBuildArm64': 0,
+      'minBridgeProtocolVersion': 1,
+      'sizeBytes': size,
+      'sha256': '0' * 64,
+      'expiresAt': DateTime.now()
+          .toUtc()
+          .add(const Duration(days: 30))
+          .toIso8601String(),
+    };
+    return verify(
+      {
+        'unsigned': true,
+        'payloadBase64': base64Encode(utf8.encode(jsonEncode(data))),
+      },
+      trust,
+      host,
+    );
+  }
 
   static Future<UpdateManifest> verify(
     Object? input,
@@ -68,24 +160,26 @@ class UpdateManifest {
     }
     final envelope = updateObject(input);
     try {
-      final key = trust.publicKeys[updateString(envelope, 'keyId', max: 128)];
-      if (key == null || key.length != 32)
-        throw const FormatException('Unknown release key');
       final bytes = base64Decode(
         updateString(envelope, 'payloadBase64', max: 65536),
       );
-      final signature = base64Decode(
-        updateString(envelope, 'signatureBase64', max: 128),
-      );
-      if (signature.length != 64 ||
-          !await Ed25519().verify(
-            bytes,
-            signature: Signature(
-              signature,
-              publicKey: SimplePublicKey(key, type: KeyPairType.ed25519),
-            ),
-          )) {
-        throw const FormatException('Invalid signature');
+      if (!(trust.allowUnsignedReleases && envelope['unsigned'] == true)) {
+        final key = trust.publicKeys[updateString(envelope, 'keyId', max: 128)];
+        if (key == null || key.length != 32)
+          throw const FormatException('Unknown release key');
+        final signature = base64Decode(
+          updateString(envelope, 'signatureBase64', max: 128),
+        );
+        if (signature.length != 64 ||
+            !await Ed25519().verify(
+              bytes,
+              signature: Signature(
+                signature,
+                publicKey: SimplePublicKey(key, type: KeyPairType.ed25519),
+              ),
+            )) {
+          throw const FormatException('Invalid signature');
+        }
       }
       final source = utf8.decode(bytes);
       _rejectDuplicateKeys(source);

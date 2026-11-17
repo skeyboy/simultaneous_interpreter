@@ -1,0 +1,121 @@
+import 'package:flutter/services.dart';
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:interpreter_app_update/interpreter_app_update.dart';
+import 'package:interpreter_webview/interpreter_webview.dart';
+import 'package:simultaneous_interpreter/src/platform/windows/native_app_update.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  tearDown(() {
+    messenger.setMockMethodCallHandler(NativeAppUpdate.channel, null);
+    DesktopWebRuntime.contentUri = null;
+  });
+  test('HTTP test page forwards the existing url/key request without an update origin whitelist', () async {
+    DesktopWebRuntime.contentUri = Uri.parse(
+      'http://192.168.0.15:8081/interpreter',
+    );
+    DesktopWebRuntime.isBundledBusiness = false;
+    Object? received;
+    messenger.setMockMethodCallHandler(NativeAppUpdate.channel, (call) async {
+      expect(call.method, 'call');
+      received = call.arguments;
+      return {'taskId': 'test', 'state': 'queued'};
+    });
+    final input = {
+      'url': 'https://cdn.pnutsai.com/download/app/interpreter-pnuts.exe',
+      'key': '2.3.2',
+    };
+    final result = await NativeAppUpdate().update(input);
+    expect(received, input);
+    expect(result, containsPair('state', 'queued'));
+  });
+  test('download errors are returned with their actual code', () async {
+    messenger.setMockMethodCallHandler(NativeAppUpdate.channel, (call) async {
+      throw PlatformException(code: 'DOWNLOAD_HTTP_ERROR', message: 'HTTP 404');
+    });
+    await expectLater(
+      NativeAppUpdate().update({
+        'url': 'https://cdn.pnutsai.com/missing.exe',
+        'key': '2.3.2',
+      }),
+      throwsA(
+        isA<UpdateFault>().having(
+          (error) => error.code,
+          'code',
+          'DOWNLOAD_HTTP_ERROR',
+        ),
+      ),
+    );
+  });
+  test('helper readiness is polled asynchronously and signatures stay disabled by default', () async {
+    var polls = 0;
+    Object? handoff;
+    messenger.setMockMethodCallHandler(NativeAppUpdate.channel, (call) async {
+      if (call.method == 'handoff') {
+        handoff = call.arguments;
+        return null;
+      }
+      if (call.method == 'handoffStatus') return ++polls == 3;
+      fail('Unexpected operation: ${call.method}');
+    });
+    final platform = WindowsUpdatePlatform({
+      'installationMode': 'installed',
+      'helperAvailable': true,
+    });
+    await platform.handoff(
+      file: File('C:/test/setup.exe'),
+      task: {'sha256': '0' * 64, 'taskId': 'test'},
+      directory: Directory('C:/test'),
+    );
+    expect(polls, 3);
+    expect(
+      handoff,
+      isA<Map>().having(
+        (data) => data['verifySignature'],
+        'verifySignature',
+        false,
+      ),
+    );
+  });
+  test(
+    'helper early exit preserves the real error and cancels pending handoff',
+    () async {
+      var cancelled = false;
+      messenger.setMockMethodCallHandler(NativeAppUpdate.channel, (call) async {
+        if (call.method == 'handoff') return null;
+        if (call.method == 'handoffStatus') {
+          throw PlatformException(code: 'HELPER_EXITED', message: 'exit 2');
+        }
+        if (call.method == 'cancelHandoff') {
+          cancelled = true;
+          return null;
+        }
+        fail('Unexpected operation: ${call.method}');
+      });
+      final platform = WindowsUpdatePlatform({
+        'installationMode': 'installed',
+        'helperAvailable': true,
+      });
+      await expectLater(
+        platform.handoff(
+          file: File('C:/test/setup.exe'),
+          task: {'sha256': '0' * 64, 'taskId': 'test'},
+          directory: Directory('C:/test'),
+        ),
+        throwsA(
+          isA<UpdateFault>().having(
+            (fault) => fault.code,
+            'code',
+            'HELPER_EXITED',
+          ),
+        ),
+      );
+      expect(cancelled, true);
+    },
+  );
+}

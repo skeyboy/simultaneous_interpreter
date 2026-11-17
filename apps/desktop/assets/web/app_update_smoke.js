@@ -9,15 +9,14 @@
     window.addEventListener('receiveFlutter',listener);
     try {
       const info = await window.flutter_inappwebview.callHandler('getFlutterVersion');
-      let sourceRejected = false;
-      try { await window.flutter_inappwebview.callHandler('appUpdate',{action:'getState'}); }
-      catch(error) { sourceRejected = String(error).includes('UNTRUSTED_SOURCE'); }
+      const state = await window.flutter_inappwebview.callHandler('appUpdate',{action:'getState'});
       const passed = info.platform === 'windows' && /^\d+\.\d+\.\d+$/.test(info.version) &&
         typeof info.build === 'string' && Number.isInteger(info.buildNumber) &&
         info.capabilities.supportsInstallCommand === true && info.helperAvailable === true &&
-        versionEvent?.version === info.version && sourceRejected &&
+        info.capabilities.autoInstallAfterDownload === true &&
+        versionEvent?.version === info.version && state != null &&
         typeof window.interpreterAppUpdate?.install === 'function';
-      return {passed,info,versionEvent,sourceRejected};
+      return {passed,info,versionEvent,state};
     } finally { window.removeEventListener('receiveFlutter',listener); }
   }};
 })();

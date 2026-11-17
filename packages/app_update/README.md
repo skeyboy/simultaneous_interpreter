@@ -1,118 +1,104 @@
 # interpreter_app_update
 
-Web 驱动的 Windows 应用更新模块，位于 `packages/app_update`，已加入根 Dart workspace。主 engine 创建唯一服务，所有窗口通过原生通道访问同一任务；更新任务不随 WebView 刷新而取消。
+Windows 应用更新模块，位于 packages/app_update。当前按 Web 的既有 Android 风格接口工作：接收下载地址和版本号，原样下载，实时回传进度，下载后由应用自动进入安装和重启。
 
-## 已实现
-
-- 保留 Android Web 约定：`getFlutterVersion()`、`appUpdate({url,key})`、`version` 和 `apkDownloadProgress`。key 为目标版本，progress 为 0～100。
-- 下载、暂停、恢复、取消、暂缓、任务快照及订阅；受理后快速返回，后台流式写盘。
-- 强 ETag + Range 续传、HTTP 200 重新写入、416 重新全量请求、有限网络重试；签名 URL 过期后由 Web 刷新。
-- Ed25519 发布清单验签，平台、架构、模式、轨道匹配，发布序号防降级；文件大小和 SHA-256 校验；Windows 安装器 Authenticode 信任及证书 SHA-256 指纹校验。
-- 持久化任务、原子替换状态、操作幂等、刷新后恢复及重启后重验就绪包；下载 URL 凭据不写入任务文件。
-- 显式 install 后，独立的 `update_helper.exe` 等待应用退出，重新验证并锁定安装包，运行 Inno Setup，记录结果并启动新版本；下次启动核对实际版本。
-
-第一阶段支持安装版同布局全量升级。便携版可下载，不能直接覆盖安装；跨布局、跨架构迁移、差分更新及其他平台安装尚未实现。没有 install 指令不会安装，defer 及应用重启都不会自动安装。
-
-## 构建配置
-
-复制 [配置示例](config/defines.example.json)，填入正式值：
-
-```powershell
-./tool/package_windows.ps1 -Architecture arm64 -AppUpdateDefines C:/release-config/app-update.json
-```
-
-也可在 `apps/desktop` 构建时使用 `--dart-define-from-file=<绝对路径>`。SkipBuild 不能变更编译配置。配置只含公开信息，发布私钥保留在仓库之外。
-
-| 配置 | 用途 |
-| --- | --- |
-| APP_UPDATE_PUBLIC_KEYS | JSON 对象字符串：keyId → base64 Ed25519 32 字节公钥；可配置多个轮换密钥 |
-| APP_UPDATE_SIGNERS | 安装器签名证书 SHA-256 指纹，64 位十六进制，多个以逗号分隔；不是安装包哈希 |
-| APP_UPDATE_HOSTS | HTTPS 下载域名白名单，默认 cdn.pnutsai.com；逐跳验证重定向 |
-| APP_UPDATE_WEB_ORIGINS | 获准控制更新的远程 HTTPS origin，逗号分隔；内置业务资源自动获准，任意开发目录及 demo 无此权限 |
-| APP_UPDATE_CHANNEL | 发布轨道，默认 stable；与 version.channel 的 pnuts/google 分发语义区分 |
-
-未配置公钥或安装器证书指纹时 canDownload=false；无法识别安装版时 canInstall=false。不提供正式环境跳过验签开关。
-
-Windows 版本直接来自构建版本及系统架构。安装版通过 HKCU Inno Setup 卸载项 InstallLocation 与当前根目录匹配识别；Debug/Release 身份隔离。releaseSequence 初始以 buildNumber 为基线，之后持久化最高接受序号，因此发布应让 build 与发布序号采用同一全局单调递增序列。
-
-下载前按安装包大小的 4 倍加 64 MiB 预估所需空间，写入异常仍会终止任务。安装前保守拒绝仍有业务副窗口或曾获准使用麦克风的当前文档；停止录音后需导航/刷新以释放该文档的安装门禁，JS 不能自行清除此标志。其他进程中运行同安装目录应用时也拒绝安装。
-
-## Web 接入
-
-宿主在顶层文档开始加载时注入 `window.interpreterAppUpdate`，不改写 callHandler 或旧 Android hook。使用前仍需等待 Bridge ready：
-
-```js
-await interpreter.ready(); // 现有 SDK，或等待 flutterInAppWebViewPlatformReady。
-const updates = window.interpreterAppUpdate;
-const stop = await updates.subscribe(task => {
-  renderUpdateState(task); // state 驱动 UI；readyToInstall 才能安装。
-});
-const release = await updates.check('https://your-api.example.com/app-updates/check');
-// 用户点击下载后调用；同一操作重试复用 operationId。
-if (release.hasUpdate) await updates.download(release, crypto.randomUUID());
-// 用户点击安装：await updates.install(task.taskId, task.key, crypto.randomUUID());
-// 用户暂缓安装：await updates.defer(task.taskId);
-// 页面卸载时：stop();
-```
-
-check() 在 Web 内执行 GET fetch，提交平台、架构、当前版本、模式、布局和发布轨道。后端需配置同源或 CORS；浏览器 TLS 和登录边界保留。支持直接 release 或 `{code:0,result:release}`，release 包含 hasUpdate、download.url、signedManifest。若扩展原 `/api/versionManagement/latestVersion`，业务 Web 可沿用原检测及 brandCode 参数，得到 release 后调用 download()，不必使用通用 check()。
-
-check() 解码清单版本仅用于展示和请求拼装，可信性由 Flutter 验证。原更新弹窗仍需按能力接入 Windows 分支与独立安装按钮；模块不会自动执行旧弹窗的 Android updateApp()，也不能继续使用 APK 地址。
-
-底层接口同样保留：
+## 当前接口
 
 ```js
 await window.flutter_inappwebview.callHandler('appUpdate', {
-  action: 'download', url, key: targetVersion, signedManifest, operationId
+  url: 'https://cdn.pnutsai.com/download/app/interpreter-pnuts.exe',
+  key: '2.3.2'
 });
 ```
 
-缺省 action 等同 download，但仍须 signedManifest；仅 `{url,key}` 且没有可信发布元数据时返回 RELEASE_METADATA_REQUIRED。完整操作及元数据见 [设计方案](../../docs/app-update-plan.md)。
+缺省 action 表示 download；不要求公钥、signedManifest、安装器证书指纹，也没有额外的更新页面来源白名单。URL 沿用 Web 传入值，不替换扩展名，不把 APK 改名伪装成 Windows 安装器。
 
-安装前宿主检查实际业务窗口及麦克风授权文档。存在其他业务窗口时先关闭；本阶段对已获麦克风权限的当前文档采用保守门禁，需要结束业务并刷新/关闭该文档后才能安装，JS 不能直接传 busy=false 绕过。后续可由实际音频服务提供更精确的原生忙碌状态。
+下载阶段只写入原始文件并统计字节进度，文件名保留 URL 中的合法名称。下载完毕后，安装阶段才检查是否为 Windows EXE 文件；APK、其他不支持的扩展名或非 Windows 可执行内容会通过原生警告弹窗和 appUpdateStatus.error 提示，不执行安装。缓存的本地摘要仅用于防止下载后的文件被替换，不需要服务端提供哈希。
 
-任务存储位于 `%LOCALAPPDATA%/SimultaneousInterpreter/updates/<appMode>/<安装路径摘要>/`。损坏状态文件隔离保存；有效任务重启后暂停，Web 提供新地址再恢复。就绪包重启后重新验证，不继承安装授权。目前没有就绪包或历史诊断目录的自动定期清理，可用 cancel 显式删除当前任务文件。
+## 自动更新流程图
 
-安装器使用可见向导与 `/APPUPDATE=1 /NORESTART /NORESTARTAPPLICATIONS /RESTARTEXITCODE=3010`，由 helper 单独重启应用。helper 通过继承的真实进程句柄等待退出，超时不强杀；再次验证哈希及 Authenticode 发布者后持有禁止写入/删除的文件句柄。Ed25519 清单在 Dart 层验签，helper 接收已验证任务的哈希与发布者固定值，不重复解析清单。Authenticode 使用本机系统信任及缓存链数据，目前不做联网吊销查询。
-
-## 发布签名
-
-先为最终 setup.exe 完成 Authenticode 签名，再签发发布清单：
-
-```powershell
-cd packages/app_update
-dart run tool/sign_release.dart C:/releases/setup.exe C:/release-config/metadata.json C:/release-secrets/ed25519.json C:/releases/signed-manifest.json
+```mermaid
+flowchart TD
+    A[Web 调用 appUpdate，传入 url / key] --> B[原生记录请求，创建异步任务并返回 taskId]
+    B --> C[按原 URL 下载到应用缓存]
+    C --> D[实时回传 apkDownloadProgress 与 appUpdateStatus]
+    D --> E{下载完成?}
+    E -->|中断| F[有限重试或 paused，支持恢复]
+    F --> C
+    E -->|完成| G[安装阶段检查文件格式]
+    G -->|不支持| H[原生警告与错误事件，不执行安装]
+    G -->|Windows EXE| I{原生业务空闲?}
+    I -->|否| J[保留文件，每 2 秒重试]
+    J --> I
+    I -->|是| K[启动 update_helper，退出应用全部窗口]
+    K --> L[等待进程退出，执行下载的安装器]
+    L --> M{安装结果?}
+    M -->|成功| N[helper 重启应用，核对实际版本]
+    M -->|取消或失败| O[记录原因，停止自动重复安装]
+    M -->|需要系统重启| P[记录 awaitingRestart，等待用户重启系统]
 ```
 
-metadata.json 字段遵循设计方案；工具自动生成 schemaVersion、sizeBytes、sha256。私钥文件格式为 `{"keyId":"release-key-2026","seedBase64":"<32 字节种子的 base64>"}`，不放入仓库。工具只输出公钥及产物路径。按 releaseId 发布不可变包地址。
+Web 不需要再次发送 install。readyToInstall 是内部过渡或业务忙碌等待状态。安装器使用 /SILENT /SP- 自动执行安装，显示进度而不等待向导逐步确认；必要的系统权限提示仍需处理。
 
-## 安装与恢复约束
+## 进度与状态
 
-只有主业务窗口可修改任务，副窗口只读。同一安装目录有跨进程更新锁。安装前需关闭其他业务窗口；日志窗口不阻止升级。原生麦克风授权文档采用保守门禁，必须导航/刷新释放该文档后再安装，JS 不能通过 busy:false 绕过。
+Flutter → JS 复用 receiveFlutter：
 
-helper 使用受限继承句柄和实际进程句柄握手，不按 PID 等待。最多等待应用退出 60 秒，不强杀。安装器使用可见向导、`/APPUPDATE=1 /NORESTART /NORESTARTAPPLICATIONS /RESTARTEXITCODE=3010` 和内部日志路径。APPUPDATE 模式关闭安装器自身的启动选项，helper 负责单独启动应用；需要系统重启时不自动重启操作系统。
+```js
+window.addEventListener('receiveFlutter', event => {
+  const {key, data} = event.detail;
+  if (key === 'apkDownloadProgress') {
+    // data.key 是目标版本；progress 是 0～100。
+    renderProgress(data.progress);
+  }
+  if (key === 'appUpdateStatus') {
+    // state、taskId、revision、error、字节数等完整状态。
+    renderState(data);
+  }
+});
+```
 
-Authenticode 使用系统信任和缓存链信息，目前不做联网吊销查询。helper 再验哈希和发布者证书，并持有禁止写入/删除的文件句柄直到安装结束。Ed25519 清单在 Dart 层验签，helper 接收已验签任务的哈希和固定证书信息，不重复解析/验签清单。
+下载进度最多每 250 ms 推送一次，状态变化立即发送。原生 handler 快速受理并返回 Promise，下载和安装在后台执行，避免 15 秒 Bridge 超时。URL-only 请求通过 HTTP HEAD 获取总大小用于进度展示，服务端须支持 HEAD 并返回文件大小。网络错误、HTTP 错误会返回明确错误码，不再伪装成来源或签名配置错误。
 
-任务保存在 `%LOCALAPPDATA%/SimultaneousInterpreter/updates/<appMode>/<安装路径摘要>/`。任务目录含 result.json 及 install.log。已就绪包可 cancel 清理；定期清理和诊断保留期限尚未实现。进程中断后恢复为 paused，需要 Web 提供新 URL；不会把短期 URL token 持久化。
+宿主也注入 window.interpreterAppUpdate，支持 download({url,key})、getState、subscribe、pause、resume、cancel。新文档先订阅再读取快照，按 taskId/revision 丢弃旧事件。页面刷新不取消原生下载；进程中断后的部分下载恢复 paused，需要提供新 URL 再 resume。
+
+安装器取消、启动失败或不支持的文件格式不会自动循环重试。旧 install 接口保留为主动重试，defer 返回 AUTO_INSTALL_ENABLED。
+
+## Debug 联调
+
+VSCode 配置“译员同传 Windows（局域网更新联调）”使用 DEBUG_STARTUP_URL=http://192.168.0.15:8081/interpreter 直接进入测试页面。普通本地调试配置保持开发前置页。Debug 右键菜单保留刷新、返回、查看日志，不增加更新菜单。
+
+日志窗口搜索 update.bridge 可以看到 appUpdate request / accepted / rejected；搜索 update 可以看到任务状态及错误码。日志记录下载域名和路径，不记录 URL 查询授权信息。
+
+Debug 允许启动更新安装器进行流程测试；安装器安装到其自身目标目录，不会原地替换 VSCode 的构建源码目录。安装后 helper 重新启动应用，实际 version/build 未改变时不会误报已升级成功。
+
+## 可选的严格发布验证
+
+当前默认不要求发布验证配置。后续需要恢复签名验证时显式传入 APP_UPDATE_REQUIRE_SIGNATURE=true，再配置 APP_UPDATE_PUBLIC_KEYS、APP_UPDATE_SIGNERS、APP_UPDATE_HOSTS 和发布服务返回的 signedManifest；[配置示例](config/defines.example.json) 和 [签发工具](tool/sign_release.dart) 保留供使用。业务请求不能自行切换签名策略。
+
+下载仍限定为配置的 HTTPS CDN 域名，默认 cdn.pnutsai.com；任务路径由原生生成，Web 不传本地执行路径、重启路径或安装器命令行。
+
+## 安装与恢复
+
+主 engine 持有唯一任务，各窗口经原生通道访问，只有主业务窗口能控制任务。helper 使用实际进程句柄、就绪事件和同安装目录锁，最多等待退出 60 秒，不强杀。
+
+安装器使用 /APPUPDATE=1 /NORESTART /NORESTARTAPPLICATIONS /RESTARTEXITCODE=3010 及任务日志路径；helper 负责重启，安装器自身不重复启动应用。用户配置与 WebView 数据位于安装目录之外。
+
+任务文件位于 %LOCALAPPDATA%/SimultaneousInterpreter/updates/<appMode>/<安装路径摘要>/，包含状态、result.json 和 install.log；短期 URL token 不落盘。已就绪任务重启后重验文件并自动继续，安装器取消的任务保留原因等待主动重试。尚无历史缓存自动清理策略，可显式 cancel 当前任务。
+
+目前仍采用保守业务忙碌门禁：关闭其他业务副窗口，并在结束麦克风业务后刷新/关闭持有授权的文档。其他实例仍占用安装目录时拒绝安装。Release 安装版支持同布局全量更新，差分更新、其他平台和跨布局迁移未实现。
 
 ## 验证
 
-```powershell
-cd packages/app_update
-dart test
-```
+模块目录执行 dart test，根目录执行 node tool/test_app_update_client.cjs；统一检查为 dart run tool/check.dart。原生辅助进程可独立使用 packages/app_update/windows 下的 CMakeLists.txt 构建。
 
-根目录执行 `node tool/test_app_update_client.cjs` 检查 Web 协议，统一 check.dart 已纳入两者。原生工具可独立验证：
+测试覆盖 URL/key 无签名配置下载、下载原样保留 APK、仅安装阶段警告、自动安装、进度、恢复、忙碌重试和失败处理。真实 CDN 安装执行需由测试用户在 Debug 页面触发；不会在单元测试中安装远程软件。
+## Debug 安装交接失败修复（2026-11-17）
 
-```powershell
-cmake -S packages/app_update/windows -B C:/app-update-native -A ARM64
-cmake --build C:/app-update-native --config Debug
-ctest --test-dir C:/app-update-native -C Debug --output-on-failure
-```
+下载 100% 后出现 INSTALLER_LAUNCH_FAILED 的已复现原因：Debug CRT 的 wcscpy_s 会将字符串结束符之后的缓冲区填为 0xFE，旧 helper 检查数组最后一格是否为零，将正常路径误判为非法参数并退出。现在按缓冲区边界查找结束符，并循环读取完整交接数据。
 
-模块测试使用临时文件、本地 HTTP 与测试签名密钥，不替换当前应用。Debug/Release 右键菜单均未新增更新入口。
+交接改为原生立即创建进程、Dart 异步轮询就绪信号（最长 10 秒），不再在 Windows 主线程阻塞等 3 秒。只有就绪后才上报 installerLaunched；错误保留启动阶段、Win32 错误或 helper 退出码。再次更新同版本时，helper 启动失败可复用已下载文件，不重复下载。
 
-2026-11-17 验证：22 项模块测试通过；Web 客户端协议测试、仓库统一检查与原生 CTest 通过；Windows ARM64 Debug 构建通过。真实 WebView 验证了版本查询/事件、能力返回、辅助进程产物、SDK 注入和未授权来源拒绝。测试工作区为 `C:/si-app-update-1117`，真实桥接报告为该目录下 `build/app-update-smoke.json`。
+默认签名验证继续关闭。helper 通过 /SILENT /SP- 自动运行 Inno 安装器，完成后重新启动应用；需要提升权限时走操作系统正常的授权流程。
 
-尚未使用正式签名安装包执行覆盖安装验收；正式启用需要发布服务返回可信 Windows 包元数据、配置生产公钥/证书指纹，并让业务 Web 更新弹窗接入 Windows 能力及安装按钮。x64/Release 安装升级也需在发布环境验收。
+原生 CTest 增加普通握手、分段管道读取及未签名测试安装器自动执行/重启验证。旧 Debug helper 在有效参数测试中退出码为 2，修复后完整生命周期通过；测试安装器只写标记文件，不会修改真实应用安装目录。

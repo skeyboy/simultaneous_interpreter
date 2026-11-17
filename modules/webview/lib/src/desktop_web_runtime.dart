@@ -15,6 +15,8 @@ class DesktopWebRuntime {
   static final updateMediaDocuments = <Object>{};
   static Future<void> initialize({String profile = 'default'}) async {
     if (!Platform.isWindows) throw UnsupportedError('Windows only');
+    const debugProfile = String.fromEnvironment('DEBUG_WEBVIEW_PROFILE');
+    if (kDebugMode && debugProfile.isNotEmpty) profile = debugProfile;
     final root = await getApplicationSupportDirectory();
     if (!RegExp(r'^[a-zA-Z0-9_-]{1,80}$').hasMatch(profile))
       throw ArgumentError('Invalid WebView profile');

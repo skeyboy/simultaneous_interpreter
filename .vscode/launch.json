@@ -2,6 +2,22 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "译员同传 Windows（局域网更新联调）",
+      "type": "dart",
+      "request": "launch",
+      "program": "C:/si/apps/desktop/lib/main.dart",
+      "cwd": "C:/si/apps/desktop",
+      "deviceId": "windows",
+      "flutterMode": "debug",
+      "preLaunchTask": "准备 Windows 本地调试",
+      "toolArgs": [
+        "--dart-define=DEBUG_STARTUP_URL=http://192.168.0.15:8081/interpreter"
+      ],
+      "env": {
+        "PATH": "${env:USERPROFILE}\\Documents\\developments\\nuget;${env:PATH}"
+      }
+    },
+    {
       "name": "译员同传 Windows（本地调试）",
       "type": "dart",
       "request": "launch",

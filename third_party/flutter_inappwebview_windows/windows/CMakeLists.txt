@@ -203,6 +203,14 @@ function(FLUTTER_INAPPWEBVIEW_WINDOWS_APPLY_STANDARD_SETTINGS TARGET)
   target_compile_features(${TARGET} PUBLIC cxx_std_20)
   target_compile_options(${TARGET} PRIVATE /W4 /wd"4100")
   target_compile_options(${TARGET} PRIVATE /EHsc)
+  if(MSVC)
+    # /Zi compilation units share this target's compiler PDB. Coordinate writes
+    # through MSPDBSRV during parallel VSCode/Flutter builds (MSVC C1041).
+    target_compile_options(${TARGET} PRIVATE /FS)
+    # Avoid a shared .ilk incremental-link database in Debug. /DEBUG and the
+    # linker PDB remain enabled, so native debugging is still available.
+    target_link_options(${TARGET} PRIVATE "$<$<CONFIG:Debug>:/INCREMENTAL:NO>")
+  endif()
   target_compile_definitions(${TARGET} PRIVATE "_HAS_EXCEPTIONS=0")
   target_compile_definitions(${TARGET} PRIVATE "$<$<CONFIG:Debug>:_DEBUG>")
 endfunction()

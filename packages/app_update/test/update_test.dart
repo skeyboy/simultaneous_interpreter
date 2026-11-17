@@ -25,13 +25,14 @@ Matcher fault(String code) =>
     isA<UpdateFault>().having((fault) => fault.code, 'code', code);
 
 class FakePlatform implements UpdatePlatform {
-  bool busy = false;
+  bool busy = true;
   int verifications = 0;
   int handoffs = 0;
   int exits = 0;
   bool invalidInstaller = false;
   int diskBytes = 1024 * 1024 * 1024;
   UpdateJson? outcome;
+  UpdateFault? handoffError;
   @override
   bool canInstall = true;
   @override
@@ -55,6 +56,7 @@ class FakePlatform implements UpdatePlatform {
   }) async {
     expect(await file.exists(), isTrue);
     handoffs++;
+    if (handoffError != null) throw handoffError!;
   }
 
   @override
@@ -67,7 +69,7 @@ class FakePlatform implements UpdatePlatform {
 }
 
 class Fixture {
-  final bytes = utf8.encode('A complete release package for transport tests.');
+  final bytes = utf8.encode('MZ complete release package for transport tests.');
   late Directory directory;
   late HttpServer server;
   late KeyPair key;
@@ -76,11 +78,17 @@ class Fixture {
   final platform = FakePlatform();
   bool forbidden = false;
   String rangeMode = 'full';
+  String fileName = 'setup.exe';
   final ranges = <String?>[];
   Future<void> start() async {
     directory = await Directory.systemTemp.createTemp('app-update-test-');
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
+      if (request.method == 'HEAD') {
+        request.response.contentLength = bytes.length;
+        await request.response.close();
+        return;
+      }
       ranges.add(request.headers.value(HttpHeaders.rangeHeader));
       if (forbidden) {
         request.response.statusCode = 403;
@@ -119,7 +127,7 @@ class Fixture {
     trust: trust,
     store: UpdateStore(directory),
   );
-  String get url => 'http://127.0.0.1:${server.port}/setup.exe?token=secret';
+  String get url => 'http://127.0.0.1:${server.port}/$fileName?token=secret';
   Future<UpdateJson> manifest({
     UpdateJson changes = const {},
     String? source,
@@ -166,9 +174,15 @@ class Fixture {
     }, canControl: true),
   );
   Future<UpdateJson> state(String target) async {
-    if (service.snapshot?['state'] == target) return service.snapshot!;
+    bool matches(UpdateJson value) =>
+        value['state'] == target &&
+        !(target == 'readyToInstall' &&
+            platform.busy &&
+            value['error'] == null);
+    if (service.snapshot != null && matches(service.snapshot!))
+      return service.snapshot!;
     return service.events
-        .firstWhere((value) => value['state'] == target)
+        .firstWhere(matches)
         .timeout(const Duration(seconds: 10));
   }
 
@@ -189,42 +203,103 @@ void main() {
     await f.close();
   });
 
-  test('download reports percent, verifies and waits for an explicit install command', () async {
+  test('download automatically verifies, installs and restarts without a Web install command', () async {
+    f.platform.busy = false;
     final initial = await f.download();
     final ready = await f.state('readyToInstall');
     expect(initial['taskId'], ready['taskId']);
     expect(ready['progress'], 100);
     expect(ready['key'], '1.1.0');
     expect(f.platform.handoffs, 0);
-    expect(f.platform.verifications, 1);
-    final disk = await File('${f.directory.path}/state.json').readAsString();
-    expect(disk, isNot(contains('token=secret')));
-    await f.service.call({
-      'action': 'defer',
-      'taskId': ready['taskId'],
-    }, canControl: true);
-    expect(f.platform.handoffs, 0);
-    await f.service.call({
-      'action': 'install',
-      'taskId': ready['taskId'],
-      'key': '1.1.0',
-    }, canControl: true);
     await f.state('installerLaunched');
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(f.platform.handoffs, 1);
     expect(f.platform.exits, 1);
     expect(f.platform.verifications, 2);
+    final disk = await File('${f.directory.path}/state.json').readAsString();
+    expect(disk, isNot(contains('token=secret')));
   });
 
-  test('restarting revalidates ready package without retaining install authorization', () async {
+  test(
+    'restarting resumes automatic installation of a verified ready package',
+    () async {
+      await f.download();
+      await f.state('readyToInstall');
+      await f.service.close();
+      f.platform.busy = false;
+      f.service = f.createService();
+      await f.service.start();
+      await f.state('installerLaunched');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(f.platform.handoffs, 1);
+      expect(f.platform.exits, 1);
+    },
+  );
+
+  test('native busy state delays installation and retries without any JS confirmation', () async {
     await f.download();
-    await f.state('readyToInstall');
-    await f.service.close();
-    f.service = f.createService();
-    await f.service.start();
-    expect(f.service.snapshot!['state'], 'readyToInstall');
-    expect(f.platform.verifications, 2);
+    await f.service.events
+        .firstWhere(
+          (task) =>
+              task['error'] is Map &&
+              (task['error'] as Map)['code'] == 'APP_BUSY',
+        )
+        .timeout(const Duration(seconds: 10));
     expect(f.platform.handoffs, 0);
+    final waiting = f.service.snapshot!;
+    await expectLater(
+      f.service.call({
+        'action': 'install',
+        'taskId': waiting['taskId'],
+        'key': waiting['key'],
+      }, canControl: true),
+      throwsA(fault('APP_BUSY')),
+    );
+    f.platform.busy = false;
+    await f.state('installerLaunched');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(f.platform.handoffs, 1);
+  });
+
+  test(
+    'cancel while waiting for native idle stops the automatic install timer',
+    () async {
+      final task = await f.download();
+      await f.state('readyToInstall');
+      await f.service.call({
+        'action': 'cancel',
+        'taskId': task['taskId'],
+      }, canControl: true);
+      f.platform.busy = false;
+      await Future<void>.delayed(const Duration(milliseconds: 2200));
+      expect(f.service.snapshot!['state'], 'cancelled');
+      expect(f.platform.handoffs, 0);
+    },
+  );
+
+  test(
+    'unsupported installation mode fails without a helper handoff',
+    () async {
+      f.platform.canInstall = false;
+      await f.download();
+      expect(
+        (await f.state('failed'))['error'],
+        containsPair('code', 'UNSUPPORTED_INSTALL_MODE'),
+      );
+      expect(f.platform.handoffs, 0);
+    },
+  );
+
+  test('legacy defer cannot disable automatic installation', () async {
+    final task = await f.download();
+    await f.state('readyToInstall');
+    await expectLater(
+      f.service.call({
+        'action': 'defer',
+        'taskId': task['taskId'],
+      }, canControl: true),
+      throwsA(fault('AUTO_INSTALL_ENABLED')),
+    );
   });
 
   test(
@@ -444,7 +519,8 @@ void main() {
     final task = await f.download();
     await f.state('readyToInstall');
     await File('${f.directory.path}/${task['taskId']}/setup.exe')
-        .writeAsBytes(List.filled(f.bytes.length, 0));
+        .writeAsBytes([0x4d, 0x5a, ...List.filled(f.bytes.length - 2, 0)]);
+    f.platform.busy = false;
     await f.service.call({
       'action': 'install',
       'taskId': task['taskId'],
@@ -475,6 +551,7 @@ void main() {
     () async {
       final task = await f.download();
       await f.state('readyToInstall');
+      f.platform.busy = false;
       await f.service.call({
         'action': 'install',
         'taskId': task['taskId'],
@@ -527,4 +604,78 @@ void main() {
       registry.dispose();
     },
   );
+
+  test('URL-only mode downloads and installs without public keys, manifest or signature checks', () async {
+    await f.service.close();
+    f.trust = UpdateTrust(
+      publicKeys: {},
+      downloadHosts: {'127.0.0.1'},
+      allowLoopbackHttpForTests: true,
+      allowUnsignedReleases: true,
+    );
+    f.service = f.createService();
+    await f.service.start();
+    f.platform.busy = false;
+    await f.service.call({'url': f.url, 'key': '2.3.2'}, canControl: true);
+    await f.state('installerLaunched');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(f.platform.handoffs, 1);
+    expect(f.platform.verifications, 0);
+  });
+
+  test('a helper startup failure does not report installerLaunched and retries the cached file', () async {
+    await f.service.close();
+    f.trust = UpdateTrust(
+      publicKeys: {},
+      downloadHosts: {'127.0.0.1'},
+      allowLoopbackHttpForTests: true,
+      allowUnsignedReleases: true,
+    );
+    f.service = f.createService();
+    await f.service.start();
+    f.platform.busy = false;
+    f.platform.handoffError = const UpdateFault(
+      'INSTALLER_LAUNCH_FAILED',
+      'helper startup failed',
+    );
+    final states = <String>[];
+    final subscription = f.service.events.listen(
+      (state) => states.add(state['state'] as String),
+    );
+    final initial = updateObject(
+      await f.service.call({'url': f.url, 'key': '2.3.2'}, canControl: true),
+    );
+    await f.state('failed');
+    expect(states, isNot(contains('installerLaunched')));
+    final downloads = f.ranges.length;
+    f.platform.handoffError = null;
+    await f.service.call({'url': f.url, 'key': '2.3.2'}, canControl: true);
+    final launched = await f.state('installerLaunched');
+    expect(launched['taskId'], initial['taskId']);
+    expect(f.ranges.length, downloads);
+    await subscription.cancel();
+  });
+
+  test('APK is downloaded unchanged and only rejected with a warning at installation', () async {
+    await f.service.close();
+    f.trust = UpdateTrust(
+      publicKeys: {},
+      downloadHosts: {'127.0.0.1'},
+      allowLoopbackHttpForTests: true,
+      allowUnsignedReleases: true,
+    );
+    f.service = f.createService();
+    await f.service.start();
+    f.fileName = 'pnuts.apk';
+    await f.service.call({'url': f.url, 'key': '2.3.2'}, canControl: true);
+    final failed = await f.state('failed');
+    expect(failed['progress'], 100);
+    expect(failed['error'], containsPair('code', 'UNSUPPORTED_PACKAGE_TYPE'));
+    expect(
+      await File('${f.directory.path}/${failed['taskId']}/pnuts.apk')
+          .readAsBytes(),
+      f.bytes,
+    );
+    expect(f.platform.handoffs, 0);
+  });
 }

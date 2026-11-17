@@ -32,6 +32,8 @@ class AppUpdateService {
   UpdateDownload? _download;
   bool _closed = false;
   bool _stopRequested = false;
+  bool _closing = false;
+  Timer? _installRetry;
   final Map<String, UpdateJson> _operations = {};
   DateTime _lastProgress = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastCheckpoint = DateTime.fromMillisecondsSinceEpoch(0);
@@ -50,6 +52,7 @@ class AppUpdateService {
           !_closed,
       'canInstall': trust.enabled && platform.canInstall && !_closed,
       'supportsInstallCommand': true,
+      'autoInstallAfterDownload': true,
       'canOpenUpdatePage': false,
       'requiresAppExit': true,
       'supportedPackageTypes': ['inno-exe'],
@@ -115,7 +118,7 @@ class AppUpdateService {
             'readyToInstall',
             error: const UpdateFault(
               'INSTALL_CANCELLED',
-              'Installation was cancelled; choose install again when ready',
+              'Installation was cancelled; retry the update when ready',
               retryable: true,
             ),
           );
@@ -135,7 +138,15 @@ class AppUpdateService {
         }
       } else if (['readyToInstall', 'verifying'].contains(state)) {
         await _verify();
+        final previousError = _task!['error'];
         await _state('readyToInstall');
+        if (previousError == null ||
+            (previousError is Map && previousError['code'] == 'APP_BUSY')) {
+          _scheduleInstall(Duration.zero);
+        } else {
+          _task!['error'] = previousError;
+          await _save();
+        }
       } else if (['queued', 'downloading', 'paused'].contains(state)) {
         _task!['downloadedBytes'] = await _part.exists()
             ? await _part.length()
@@ -151,7 +162,7 @@ class AppUpdateService {
     final completer = Completer<Object?>();
     _commands = _commands.then((_) async {
       try {
-        if (_closed)
+        if (_closed || _closing)
           throw const UpdateFault('BRIDGE_CLOSED', 'Update service is closed');
         final data = updateObject(input);
         final action = data['action'] ?? 'download';
@@ -235,13 +246,10 @@ class AppUpdateService {
               if (await _directory.exists())
                 await _directory.delete(recursive: true);
             case 'defer':
-              if (state != 'readyToInstall')
-                throw const UpdateFault(
-                  'INVALID_STATE',
-                  'Task is not ready to install',
-                );
-              _task!['deferredAt'] = DateTime.now().toUtc().toIso8601String();
-              await _state('readyToInstall');
+              throw const UpdateFault(
+                'AUTO_INSTALL_ENABLED',
+                'Verified updates install automatically; defer is no longer supported',
+              );
             case 'install':
               if (state != 'readyToInstall')
                 throw const UpdateFault(
@@ -260,14 +268,18 @@ class AppUpdateService {
                   'UNSUPPORTED_INSTALL_MODE',
                   'This application cannot install updates',
                 );
+              await _stopWorker();
               await _refreshRelease();
-              if (await platform.isBusy())
+              if (await platform.isBusy()) {
+                _scheduleInstall(const Duration(seconds: 2));
                 throw const UpdateFault(
                   'APP_BUSY',
                   'Finish the current session before installing',
                   retryable: true,
                 );
+              }
               await _state('preparingInstall');
+              _stopRequested = false;
               _worker = Future<void>(_install).catchError(_workerFailure);
             default:
               throw const UpdateFault(
@@ -310,19 +322,53 @@ class AppUpdateService {
 
   Future<void> _create(UpdateJson data) async {
     if (!trust.enabled ||
-        platform.info['packageVerificationConfigured'] == false) {
+        (!trust.allowUnsignedReleases &&
+            platform.info['packageVerificationConfigured'] == false)) {
       throw const UpdateFault(
         'UPDATE_NOT_CONFIGURED',
         'Release verification keys are not configured',
       );
     }
     final url = trust.validateUrl(updateString(data, 'url'));
-    final release = await UpdateManifest.verify(
-      data['signedManifest'],
-      trust,
-      platform.info,
-    );
     final version = normalizeUpdateVersion(updateString(data, 'key', max: 128));
+    final previousError = _task?['error'];
+    if (trust.allowUnsignedReleases &&
+        _task?['key'] == version &&
+        _release?.unsigned == true &&
+        _task?['state'] == 'failed' &&
+        previousError is Map &&
+        [
+          'INSTALLER_LAUNCH_FAILED',
+          'HELPER_READY_TIMEOUT',
+          'HELPER_EXITED',
+          'HELPER_WAIT_FAILED',
+          'INSTALLER_BUSY',
+        ].contains(previousError['code']) &&
+        await _package.exists()) {
+      await _state('readyToInstall');
+      _scheduleInstall(Duration.zero);
+      return;
+    }
+    if (trust.allowUnsignedReleases &&
+        _task != null &&
+        _release?.unsigned == true &&
+        _task!['key'] == version &&
+        !['failed', 'cancelled', 'installed'].contains(_task!['state']))
+      return;
+    final release =
+        data['signedManifest'] == null && trust.allowUnsignedReleases
+        ? await UpdateManifest.fromUrl(
+            url,
+            version,
+            trust,
+            platform.info,
+            _highestSequence + 1,
+          )
+        : await UpdateManifest.verify(
+            data['signedManifest'],
+            trust,
+            platform.info,
+          );
     if (version != release.data['version'])
       throw const UpdateFault(
         'INVALID_REQUEST',
@@ -371,6 +417,12 @@ class AppUpdateService {
       ).join(),
       'releaseId': release.data['releaseId'],
       'key': version,
+      'fileName':
+          url.pathSegments.isNotEmpty &&
+              RegExp(r'^[a-zA-Z0-9_. -]{1,160}$')
+                  .hasMatch(url.pathSegments.last)
+          ? url.pathSegments.last
+          : 'downloaded-package.bin',
       'sha256': release.data['sha256'],
       'revision': 0,
       'downloadedBytes': 0,
@@ -386,8 +438,19 @@ class AppUpdateService {
 
   Directory get _directory =>
       Directory('${store.directory.path}/${_task!['taskId']}');
-  File get _part => File('${_directory.path}/setup.exe.part');
-  File get _package => File('${_directory.path}/setup.exe');
+  String get _fileName {
+    final name = _task?['fileName'] as String? ?? 'setup.exe';
+    if (!RegExp(r'^[a-zA-Z0-9_][a-zA-Z0-9_. -]{0,159}$').hasMatch(name)) {
+      throw const UpdateFault(
+        'INVALID_REQUEST',
+        'Invalid cached package filename',
+      );
+    }
+    return name;
+  }
+
+  File get _part => File('${_directory.path}/$_fileName.part');
+  File get _package => File('${_directory.path}/$_fileName');
   Future<void> _refreshRelease() async {
     _release = await UpdateManifest.verify(
       _release?.envelope,
@@ -465,7 +528,10 @@ class AppUpdateService {
       if (download.cancelled) return;
       await _state('verifying');
       await _verify();
-      if (!download.cancelled) await _state('readyToInstall');
+      if (!download.cancelled && !_closing) {
+        await _state('readyToInstall');
+        await _install();
+      }
     } catch (error) {
       if (!download.cancelled) {
         final fault = _fault(error);
@@ -490,16 +556,23 @@ class AppUpdateService {
   Future<void> _verify() async {
     await _refreshRelease();
     final file = await _package.exists() ? _package : _part;
-    if (!await file.exists() ||
-        await file.length() != _release!.data['sizeBytes'] ||
-        (await sha256.bind(file.openRead()).first).toString() !=
-            _release!.data['sha256']) {
+    if (!await file.exists() || await file.length() != _release!.size) {
+      throw const UpdateFault(
+        'PACKAGE_HASH_MISMATCH',
+        'Downloaded file is incomplete',
+      );
+    }
+    final hash = (await sha256.bind(file.openRead()).first).toString();
+    if (_release!.unsigned && _release!.sha256 == '0' * 64) {
+      _release = _release!.withHash(hash);
+      _task!['sha256'] = hash;
+    } else if (hash != _release!.sha256) {
       throw const UpdateFault(
         'PACKAGE_HASH_MISMATCH',
         'Downloaded package failed integrity verification',
       );
     }
-    await platform.verifyInstaller(file);
+    if (!_release!.unsigned) await platform.verifyInstaller(file);
     if (file.path == _part.path) await file.rename(_package.path);
     _task!['downloadedBytes'] = _release!.data['sizeBytes'];
     _task!['progress'] = 100.0;
@@ -507,6 +580,41 @@ class AppUpdateService {
 
   Future<void> _install() async {
     try {
+      if (_closing || _closed || _stopRequested) return;
+      _installRetry?.cancel();
+      if (!_package.path.toLowerCase().endsWith('.exe')) {
+        throw const UpdateFault(
+          'UNSUPPORTED_PACKAGE_TYPE',
+          '下载完成，但该文件不是受支持的 Windows EXE 安装包。请检查更新地址。',
+        );
+      }
+      final input = await _package.open();
+      List<int> header;
+      try {
+        header = await input.read(2);
+      } finally {
+        await input.close();
+      }
+      if (header.length != 2 || header[0] != 0x4d || header[1] != 0x5a) {
+        throw const UpdateFault(
+          'UNSUPPORTED_PACKAGE_TYPE',
+          '下载完成，但文件内容不是 Windows 可执行安装包。请检查更新地址。',
+        );
+      }
+      if (!platform.canInstall) {
+        throw const UpdateFault(
+          'UNSUPPORTED_INSTALL_MODE',
+          'This application cannot install updates',
+        );
+      }
+      if (await platform.isBusy()) {
+        throw const UpdateFault(
+          'APP_BUSY',
+          'Application is busy',
+          retryable: true,
+        );
+      }
+      await _state('preparingInstall');
       await _verify();
       if (await platform.isBusy())
         throw const UpdateFault(
@@ -514,23 +622,33 @@ class AppUpdateService {
           'Application is busy',
           retryable: true,
         );
-      await _state('installerLaunched');
+      if (_closing || _closed || _stopRequested) return;
       await platform.handoff(
         file: _package,
         task: snapshot!,
         directory: _directory,
       );
+      await _state('installerLaunched');
       await platform.exitApplication();
     } catch (error) {
       final fault = _fault(error);
-      final invalid = [
-        'PACKAGE_HASH_MISMATCH',
-        'PACKAGE_SIGNATURE_INVALID',
-        'INVALID_MANIFEST_SIGNATURE',
-        'MANIFEST_EXPIRED',
-      ].contains(fault.code);
-      await _state(invalid ? 'failed' : 'readyToInstall', error: fault);
+      await _state(
+        fault.code == 'APP_BUSY' ? 'readyToInstall' : 'failed',
+        error: fault,
+      );
+      if (fault.code == 'APP_BUSY')
+        _scheduleInstall(const Duration(seconds: 2));
     }
+  }
+
+  void _scheduleInstall(Duration delay) {
+    _installRetry?.cancel();
+    if (_closing || _closed) return;
+    _installRetry = Timer(delay, () {
+      if (_closing || _closed || _task?['state'] != 'readyToInstall') return;
+      _stopRequested = false;
+      _worker = Future<void>(_install).catchError(_workerFailure);
+    });
   }
 
   void _workerFailure(Object error) {
@@ -582,6 +700,7 @@ class AppUpdateService {
     // Signed URL credentials are intentionally not persisted.
   });
   Future<void> _stopWorker() async {
+    _installRetry?.cancel();
     _stopRequested = true;
     _download?.abort();
     await _worker;
@@ -589,6 +708,8 @@ class AppUpdateService {
   }
 
   Future<void> close() async {
+    _closing = true;
+    _installRetry?.cancel();
     await _commands;
     if (!['installerLaunched', 'preparingInstall'].contains(_task?['state']))
       await _stopWorker();

@@ -80,7 +80,10 @@ Future<void> bootstrap([List<String> arguments = const []]) async {
   await NativeShortcutTransport.instance.initialize(context['isMain'] == true);
   String? startupUrl;
   Object? startupError;
-  if (context['role'] != 'logs' &&
+  const debugStartup = String.fromEnvironment('DEBUG_STARTUP_URL');
+  if (context['role'] != 'logs' && kDebugMode && debugStartup.isNotEmpty) {
+    startupUrl = debugStartup;
+  } else if (context['role'] != 'logs' &&
       (!kDebugMode || const bool.fromEnvironment('PACKAGED_APP'))) {
     try {
       startupUrl = await readStartupUrl();

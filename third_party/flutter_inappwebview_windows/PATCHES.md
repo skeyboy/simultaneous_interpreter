@@ -1,5 +1,24 @@
 # Local Windows lifecycle patch
 
+## MSVC compiler PDB writes and Debug incremental linking
+
+Enable `/FS` for the plugin's MSVC compiler invocations. Debug `/Zi` translation
+units share the target's compiler PDB (for example `vc143.pdb`), so concurrent
+writes must be coordinated through MSPDBSRV. This addresses C1041 during
+VSCode/Flutter Windows Debug builds while keeping debugging symbols and parallel
+compilation. Change the managed CMake source, not generated `.vcxproj` files or
+the temporary `.plugin_symlinks` tree. Separate build processes must still use
+separate output directories.
+
+Disable incremental linking for this plugin in Debug with `/INCREMENTAL:NO` to
+avoid LNK1104 on its `.ilk` database. Keep `/DEBUG` and linker PDB output for
+native debugging. This trades incremental native relinking for predictable
+full links; Dart hot reload remains available. Avoid running a verification
+build and a VSCode launch against `C:\si` simultaneously.
+
+Reference: [Microsoft /FS documentation](https://learn.microsoft.com/en-us/cpp/build/reference/fs-force-synchronous-pdb-writes?view=msvc-170).
+Linker reference: [Microsoft /INCREMENTAL documentation](https://learn.microsoft.com/en-us/cpp/build/reference/incremental-link-incrementally?view=msvc-170).
+
 ## Application-update bridge source
 
 The `appUpdate` and `getFlutterVersion` callbacks accept only messages whose

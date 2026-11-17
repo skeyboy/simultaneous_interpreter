@@ -47,28 +47,38 @@ bool IsInstalled(const std::wstring& executable) {
   std::error_code error;
   return std::filesystem::equivalent(location, app_update::InstallRoot(executable), error) && !error;
 }
-bool Handoff(const EncodableMap& data) {
+bool Handoff(const EncodableMap& data, PendingUpdateHandoff& pending, std::string& failure) {
+  auto fail = [&failure](const char* stage, DWORD error) {
+    failure = std::string(stage) + " (Win32 " + std::to_string(error) + ")";
+    return false;
+  };
   const auto executable = app_update::ExecutablePath();
-  if (!IsInstalled(executable)) return false;
+#ifdef NDEBUG
+  if (!IsInstalled(executable)) return fail("installationMode", ERROR_NOT_SUPPORTED);
+#endif
   app_update::Handoff job;
   const auto package = Field(data, "path"), directory = Field(data, "directory"), hash = Field(data, "sha256"), pins = Signers(data);
-  if (package.empty() || directory.empty() || hash.size() != 64 || pins.empty() ||
+  const auto verification = data.find(EncodableValue("verifySignature"));
+  job.verify_signature = verification == data.end() || !std::holds_alternative<bool>(verification->second) || std::get<bool>(verification->second);
+  if (package.empty() || directory.empty() || hash.size() != 64 || (job.verify_signature && pins.empty()) ||
       hash.find_first_not_of(L"0123456789abcdef") != std::wstring::npos ||
       package.size() >= app_update::kPathSize || directory.size() >= app_update::kPathSize || executable.size() >= app_update::kPathSize ||
-      std::filesystem::path(package).parent_path() != std::filesystem::path(directory)) return false;
+      std::filesystem::path(package).parent_path() != std::filesystem::path(directory)) return fail("handoffArguments", ERROR_INVALID_PARAMETER);
   wcscpy_s(job.package, package.c_str()); wcscpy_s(job.restart, executable.c_str());
   wcscpy_s(job.directory, directory.c_str()); wcscpy_s(job.sha256, hash.c_str()); wcscpy_s(job.signers, pins.c_str());
   const auto source = std::filesystem::path(executable).parent_path() / L"update_helper.exe";
   const auto helper = std::filesystem::path(directory) / L"update_helper.exe";
-  if (!::CopyFileW(source.c_str(), helper.c_str(), FALSE)) return false;
+  if (!::CopyFileW(source.c_str(), helper.c_str(), FALSE)) return fail("copyHelper", ::GetLastError());
   SECURITY_ATTRIBUTES security{sizeof(security), nullptr, TRUE};
   HANDLE lock = ::CreateMutexW(&security, FALSE, app_update::UpdateMutexName(executable).c_str());
-  if (!lock) return false;
-  if (::GetLastError() == ERROR_ALREADY_EXISTS) { ::CloseHandle(lock); return false; }
+  if (!lock) return fail("createUpdateLock", ::GetLastError());
+  if (::GetLastError() == ERROR_ALREADY_EXISTS) { ::CloseHandle(lock); return fail("updateAlreadyRunning", ERROR_ALREADY_EXISTS); }
   HANDLE input = nullptr, output = nullptr;
   HANDLE ready = ::CreateEventW(&security, TRUE, FALSE, nullptr);
   HANDLE parent = ::OpenProcess(SYNCHRONIZE, TRUE, ::GetCurrentProcessId());
   bool ok = ready && parent && ::CreatePipe(&input, &output, &security, 65536);
+  DWORD error = ok ? ERROR_SUCCESS : ::GetLastError();
+  const char* stage = "createHandoffHandles";
   if (ok) ::SetHandleInformation(output, HANDLE_FLAG_INHERIT, 0);
   SIZE_T attribute_size = 0;
   ::InitializeProcThreadAttributeList(nullptr, 1, 0, &attribute_size);
@@ -76,25 +86,42 @@ bool Handoff(const EncodableMap& data) {
   auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
   const bool initialized = ::InitializeProcThreadAttributeList(attributes, 1, 0, &attribute_size) != FALSE;
   HANDLE handles[]{input, ready, parent, lock};
-  ok = ok && initialized && ::UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, sizeof(handles), nullptr, nullptr);
+  if (ok) {
+    stage = "configureInheritedHandles";
+    ok = initialized && ::UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, sizeof(handles), nullptr, nullptr);
+    if (!ok) error = ::GetLastError();
+  }
   STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup); startup.lpAttributeList = attributes;
   PROCESS_INFORMATION process{};
   std::wstring command = L"\"" + helper.wstring() + L"\" " +
       std::to_wstring(reinterpret_cast<uintptr_t>(input)) + L" " + std::to_wstring(reinterpret_cast<uintptr_t>(ready)) + L" " +
       std::to_wstring(reinterpret_cast<uintptr_t>(parent)) + L" " + std::to_wstring(reinterpret_cast<uintptr_t>(lock));
-  ok = ok && ::CreateProcessW(helper.c_str(), command.data(), nullptr, nullptr, TRUE,
-      EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW, nullptr, directory.c_str(), &startup.StartupInfo, &process);
+  if (ok) {
+    stage = "createHelperProcess";
+    ok = ::CreateProcessW(helper.c_str(), command.data(), nullptr, nullptr, TRUE,
+        EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW, nullptr, directory.c_str(), &startup.StartupInfo, &process) != FALSE;
+    if (!ok) error = ::GetLastError();
+  }
   if (initialized) ::DeleteProcThreadAttributeList(attributes);
   if (ok) {
+    stage = "writeHandoff";
     DWORD written = 0;
-    ok = ::WriteFile(output, &job, sizeof(job), &written, nullptr) && written == sizeof(job) &&
-        ::WaitForSingleObject(ready, 3000) == WAIT_OBJECT_0;
+    ok = ::WriteFile(output, &job, sizeof(job), &written, nullptr) && written == sizeof(job);
+    if (!ok) error = ::GetLastError();
   }
   if (output) ::CloseHandle(output); if (input) ::CloseHandle(input);
-  if (parent) ::CloseHandle(parent); if (ready) ::CloseHandle(ready); ::CloseHandle(lock);
+  if (parent) ::CloseHandle(parent); ::CloseHandle(lock);
   if (process.hThread) ::CloseHandle(process.hThread);
-  if (process.hProcess) { if (!ok) ::TerminateProcess(process.hProcess, 1); ::CloseHandle(process.hProcess); }
-  return ok;
+  if (!ok) {
+    if (ready) ::CloseHandle(ready);
+    if (process.hProcess) { ::TerminateProcess(process.hProcess, 1); ::CloseHandle(process.hProcess); }
+    return fail(stage, error);
+  }
+  // Never block the Flutter/Win32 UI thread waiting for a GUI child to start.
+  // Dart polls the inherited event while the parent continues pumping messages.
+  pending.ready = ready;
+  pending.process = process.hProcess;
+  return true;
 }
 }
 
@@ -170,6 +197,30 @@ void FlutterWindow::ConfigureUpdateChannel() {
       return;
     }
     if (root_ != this) { result->Error("FORBIDDEN", "Main update owner only"); return; }
+    if (method == "cancelHandoff") {
+      if (pending_update_handoff_) ::TerminateProcess(pending_update_handoff_->process, 1);
+      pending_update_handoff_.reset(); update_handoff_ = false;
+      result->Success(); return;
+    }
+    if (method == "handoffStatus") {
+      if (!pending_update_handoff_) { result->Error("HANDOFF_NOT_FOUND", "No pending helper startup"); return; }
+      HANDLE events[]{pending_update_handoff_->ready, pending_update_handoff_->process};
+      const DWORD status = ::WaitForMultipleObjects(2, events, FALSE, 0);
+      if (status == WAIT_OBJECT_0) {
+        pending_update_handoff_.reset();
+        result->Success(EncodableValue(true));
+      } else if (status == WAIT_OBJECT_0 + 1) {
+        DWORD code = 0; ::GetExitCodeProcess(pending_update_handoff_->process, &code);
+        pending_update_handoff_.reset(); update_handoff_ = false;
+        result->Error("HELPER_EXITED", "Update helper exited before readiness (exit " + std::to_string(code) + ")");
+      } else if (status == WAIT_TIMEOUT) result->Success(EncodableValue(false));
+      else result->Error("HELPER_WAIT_FAILED", "Cannot inspect helper readiness (Win32 " + std::to_string(::GetLastError()) + ")");
+      return;
+    }
+    if (method == "warnPackage") {
+      ::MessageBoxW(GetHandle(), L"\u4e0b\u8f7d\u5b8c\u6210\uff0c\u4f46\u6587\u4ef6\u4e0d\u662f\u53d7\u652f\u6301\u7684 Windows EXE \u5b89\u88c5\u5305\u3002\u8bf7\u68c0\u67e5\u66f4\u65b0\u5730\u5740\u540e\u91cd\u8bd5\u3002", L"\u66f4\u65b0\u63d0\u793a", MB_OK | MB_ICONWARNING);
+      result->Success(); return;
+    }
     if (method == "busy") {
       const bool busy = app_update::HasOtherAppInstance(app_update::ExecutablePath(), ::GetCurrentProcessId()) ||
           std::any_of(children_.begin(), children_.end(), [](const auto& child) {
@@ -198,11 +249,16 @@ void FlutterWindow::ConfigureUpdateChannel() {
       return;
     }
     if (method == "handoff") {
+      if (update_handoff_ || pending_update_handoff_) { result->Error("INSTALLER_BUSY", "An update handoff is already in progress"); return; }
       if (std::any_of(children_.begin(), children_.end(), [](const auto& child) { return child->GetHandle() && !child->log_viewer_; })) {
         result->Error("APP_BUSY", "Close other business windows before installing"); return;
       }
-      if (Handoff(*data)) { update_handoff_ = true; result->Success(); }
-      else result->Error("INSTALLER_LAUNCH_FAILED", "Cannot establish an installer handoff");
+      auto pending = std::make_unique<PendingUpdateHandoff>();
+      std::string failure;
+      if (Handoff(*data, *pending, failure)) {
+        pending_update_handoff_ = std::move(pending);
+        update_handoff_ = true; result->Success();
+      } else result->Error("INSTALLER_LAUNCH_FAILED", "Cannot establish installer handoff: " + failure);
       return;
     }
     result->NotImplemented();

@@ -15,6 +15,15 @@
 #include "window_presentation.h"
 #include "web_shortcut_hook.h"
 
+struct PendingUpdateHandoff {
+  HANDLE ready = nullptr;
+  HANDLE process = nullptr;
+  ~PendingUpdateHandoff() {
+    if (ready) ::CloseHandle(ready);
+    if (process) ::CloseHandle(process);
+  }
+};
+
 // Native window hosting an independent Flutter engine and document session.
 class FlutterWindow : public Win32Window {
  public:
@@ -34,6 +43,7 @@ class FlutterWindow : public Win32Window {
   bool backgrounded_ = false;
   bool closing_ = false;
   bool update_handoff_ = false;
+  std::unique_ptr<PendingUpdateHandoff> pending_update_handoff_;
   bool destroying_ = false;
   bool close_confirmation_pending_ = false;
   bool skip_close_confirmation_ = false;

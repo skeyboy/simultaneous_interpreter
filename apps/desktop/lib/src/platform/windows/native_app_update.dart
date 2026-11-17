@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:interpreter_app_update/interpreter_app_update.dart';
 import 'package:interpreter_logging/interpreter_logging.dart';
 import 'package:interpreter_webview/interpreter_webview.dart';
@@ -16,25 +17,11 @@ class NativeAppUpdate {
   WebBridgeSession? _session;
   bool _subscribed = false;
   bool _main = false;
+  String? _lastLoggedState;
   void setSession(WebBridgeSession? session) {
     if (identical(_session, session)) return;
     _session = session;
     _subscribed = false;
-  }
-
-  void _authorize() {
-    final uri = DesktopWebRuntime.contentUri;
-    final origins = const String.fromEnvironment('APP_UPDATE_WEB_ORIGINS')
-        .split(',')
-        .where((value) => value.isNotEmpty);
-    if (uri == null ||
-        (!DesktopWebRuntime.isBundledBusiness &&
-            !(uri.scheme == 'https' && origins.contains(uri.origin)))) {
-      throw const UpdateFault(
-        'UNTRUSTED_SOURCE',
-        'This document is not an authorized update client',
-      );
-    }
   }
 
   Future<UpdateJson> getVersion() async {
@@ -46,20 +33,52 @@ class NativeAppUpdate {
   }
 
   Future<Object?> update(Object? input) async {
-    _authorize();
-    final data = updateObject(input);
-    if (data['action'] == null ||
-        data['action'] == 'download' ||
-        data['action'] == 'resume') {
-      _subscribed =
-          true; // Existing Android-style callers already listen for progress.
-    }
-    if (data['action'] == 'subscribe') _subscribed = true;
-    if (data['action'] == 'unsubscribe') _subscribed = false;
     try {
-      return await channel.invokeMethod<Object?>('call', data);
+      final data = updateObject(input);
+      final url = data['url'] is String
+          ? Uri.tryParse(data['url'] as String)
+          : null;
+      AppLogger.instance.info(
+        'appUpdate request',
+        source: 'update.bridge',
+        data: {
+          'origin': DesktopWebRuntime.contentUri?.origin,
+          'action': data['action'] ?? 'download',
+          'targetVersion': data['key'],
+          if (url != null) 'downloadHost': url.host,
+          if (url != null) 'packagePath': url.path,
+        },
+      );
+      if (data['action'] == null ||
+          data['action'] == 'download' ||
+          data['action'] == 'resume') {
+        _subscribed = true;
+      }
+      if (data['action'] == 'subscribe') _subscribed = true;
+      if (data['action'] == 'unsubscribe') _subscribed = false;
+      final result = await channel.invokeMethod<Object?>('call', data);
+      AppLogger.instance.info(
+        'appUpdate accepted',
+        source: 'update.bridge',
+        data: result is Map
+            ? {'taskId': result['taskId'], 'state': result['state']}
+            : null,
+      );
+      return result;
     } on PlatformException catch (error) {
+      AppLogger.instance.warning(
+        'appUpdate rejected',
+        source: 'update.bridge',
+        data: {'code': error.code},
+      );
       throw UpdateFault(error.code, error.message ?? 'Update request failed');
+    } on UpdateFault catch (error) {
+      AppLogger.instance.warning(
+        'appUpdate rejected',
+        source: 'update.bridge',
+        data: {'code': error.code},
+      );
+      rethrow;
     }
   }
 
@@ -67,7 +86,6 @@ class NativeAppUpdate {
     final session = _session;
     if (session == null) return;
     try {
-      _authorize();
       await session.sendToJs(key: 'appUpdateStatus', data: task);
       if ([
         'queued',
@@ -133,6 +151,7 @@ class NativeAppUpdate {
       ),
     );
     final trust = UpdateTrust(
+      allowUnsignedReleases: !WindowsUpdatePlatform.requireSignature,
       publicKeys: keys.map(
         (key, value) => MapEntry(key, base64Decode(value as String)),
       ),
@@ -151,7 +170,35 @@ class NativeAppUpdate {
       store: UpdateStore(root),
     );
     await service!.start();
+    AppLogger.instance.info(
+      'Update service ready',
+      source: 'update',
+      data: {
+        'capabilities': service!.info['capabilities'],
+        'signatureRequired': WindowsUpdatePlatform.requireSignature,
+      },
+    );
     service!.events.listen((task) {
+      final stateKey = '${task['taskId']}:${task['state']}:${task['error']}';
+      if (_lastLoggedState != stateKey) {
+        _lastLoggedState = stateKey;
+        AppLogger.instance.info(
+          'Update task state',
+          source: 'update',
+          data: {
+            'taskId': task['taskId'],
+            'state': task['state'],
+            'progress': task['progress'],
+            'error': task['error'],
+          },
+        );
+        final error = task['error'];
+        if (error is Map && error['code'] == 'UNSUPPORTED_PACKAGE_TYPE') {
+          unawaited(
+            channel.invokeMethod<void>('warnPackage').catchError((Object _) {}),
+          );
+        }
+      }
       unawaited(
         channel.invokeMethod<void>('publish', task).catchError((Object error) {
           AppLogger.instance.warning(
@@ -165,6 +212,9 @@ class NativeAppUpdate {
 }
 
 class WindowsUpdatePlatform implements UpdatePlatform {
+  static const requireSignature = bool.fromEnvironment(
+    'APP_UPDATE_REQUIRE_SIGNATURE',
+  );
   WindowsUpdatePlatform(UpdateJson info) : _info = info;
   final UpdateJson _info;
   static const _signers = String.fromEnvironment('APP_UPDATE_SIGNERS');
@@ -175,7 +225,7 @@ class WindowsUpdatePlatform implements UpdatePlatform {
   @override
   UpdateJson get info => {
     ..._info,
-    'packageVerificationConfigured': signers.isNotEmpty,
+    'packageVerificationConfigured': !requireSignature || signers.isNotEmpty,
     'updateChannel': const String.fromEnvironment(
       'APP_UPDATE_CHANNEL',
       defaultValue: 'stable',
@@ -183,8 +233,8 @@ class WindowsUpdatePlatform implements UpdatePlatform {
   };
   @override
   bool get canInstall =>
-      _info['installationMode'] == 'installed' &&
-      signers.isNotEmpty &&
+      (_info['installationMode'] == 'installed' || kDebugMode) &&
+      (!requireSignature || signers.isNotEmpty) &&
       _info['helperAvailable'] == true;
   Future<T?> _invoke<T>(String name, [Object? arguments]) async {
     try {
@@ -199,6 +249,7 @@ class WindowsUpdatePlatform implements UpdatePlatform {
 
   @override
   Future<void> verifyInstaller(File file) async {
+    if (!requireSignature) return;
     if (signers.isEmpty) {
       throw const UpdateFault(
         'UPDATE_NOT_CONFIGURED',
@@ -227,13 +278,37 @@ class WindowsUpdatePlatform implements UpdatePlatform {
         'Direct updates require an installed application',
       );
     }
+    AppLogger.instance.info('Starting automatic installation',source:'update.install',data:{
+      'taskId':task['taskId'],'verifySignature':requireSignature,
+    });
     await _invoke<void>('handoff', {
       'path': file.path,
       'directory': directory.path,
       'sha256': task['sha256'],
       'signers': signers,
+      'verifySignature': requireSignature,
       'taskId': task['taskId'],
     });
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    try {
+      while (DateTime.now().isBefore(deadline)) {
+        if (await _invoke<bool>('handoffStatus') == true) {
+          AppLogger.instance.info('Update helper ready',source:'update.install',data:{'taskId':task['taskId']});
+          return;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      throw const UpdateFault(
+        'HELPER_READY_TIMEOUT',
+        'Update helper did not become ready within 10 seconds',
+        retryable: true,
+      );
+    } catch (_) {
+      try {
+        await _invoke<void>('cancelHandoff');
+      } catch (_) {}
+      rethrow;
+    }
   }
 
   @override
