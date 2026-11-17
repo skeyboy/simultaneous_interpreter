@@ -26,11 +26,11 @@ try{
   git('init');git('config','user.name','Cache fixture');git('config','user.email','fixture@example.invalid');
   git('remote','add','origin','https://example.invalid/web.git');git('add','.');git('commit','-qm','first');
   let commit=git('rev-parse','HEAD');
-  function build(name,trace){
+  function build(name,trace,buildCache=cache){
     const artifact=path.join(host,'build',name),timings=path.join(host,'build',name+'.json');
     fs.mkdirSync(path.dirname(artifact),{recursive:true});
     const output=run(process.execPath,[path.join(host,'tool/web_assets.cjs'),'build','--mode','release','--commit',commit,'--vite-mode','production',
-      '--offline','true','--cache-directory',cache,'--artifact',artifact,'--timings',timings],host,{...process.env,CODEX_TOOL_CALL_ID:trace});
+      '--offline','true','--cache-directory',buildCache,'--artifact',artifact,'--timings',timings],host,{...process.env,CODEX_TOOL_CALL_ID:trace});
     return {output,artifact,timing:JSON.parse(fs.readFileSync(timings))};
   }
   const cold=build('cold','first-terminal');assert.equal(cold.timing.cacheHit,false);
@@ -45,7 +45,21 @@ try{
   write(path.join(source,'vendor/vite/package.json'),JSON.stringify({name:'vite',version:'1.0.1'}));
   run(npm,['install','--package-lock-only','--ignore-scripts','--no-audit','--no-fund'],source);git('add','.');git('commit','-qm','dependency-change');commit=git('rev-parse','HEAD');
   const dependency=build('dependency','fifth-terminal');assert(dependency.timing.timings.some(item=>item.name==='npm-ci'));
-  console.log('Web cache integration passed: separate terminals, corrupt artifact recovery, source-only dependency reuse and vendor/lockfile invalidation');
+  // Like actions/checkout: a shallow checkout stays pinned while a later fetch
+  // supplies a new commit which is not reachable from its local HEAD/branches.
+  const shallow=path.join(fixture,'shallow'),shallowCache=path.join(fixture,'shallow-cache');
+  run('git',['clone','--no-local','--depth','1',source,shallow],fixture);
+  run('git',['-C',shallow,'checkout','--detach','HEAD'],fixture);
+  run('git',['-C',shallow,'remote','set-url','origin','https://example.invalid/web.git'],fixture);
+  write(path.join(host,'build-source-context.json'),JSON.stringify({appBranch:'main',appCommit:'a'.repeat(40),webRepository:shallow}));
+  for(const [index,contents] of ['shallow-cold','shallow-reused'].entries()){
+    write(path.join(source,'src/input.txt'),contents);git('add','.');git('commit','-qm',contents);commit=git('rev-parse','HEAD');
+    run('git',['-C',shallow,'fetch','--no-tags',source,commit],fixture);
+    const result=build(contents,`shallow-${index}`,shallowCache);
+    assert.equal(fs.readFileSync(path.join(result.artifact,'index.html'),'utf8'),contents);
+    if(index)assert.match(result.output,/dependency cache HIT/);
+  }
+  console.log('Web cache integration passed: separate terminals, corrupt artifact recovery, dependency reuse/invalidation, shallow fetched commits and reused sandboxes');
 }finally{
   if(!path.resolve(fixture).startsWith(path.resolve(os.tmpdir())+path.sep))throw Error('Unsafe fixture cleanup');
   fs.rmSync(fixture,{recursive:true,force:true});

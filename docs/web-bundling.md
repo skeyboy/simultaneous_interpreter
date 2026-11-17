@@ -32,6 +32,11 @@ Web 源码放在 `web/conference-translation-control`，由 `.gitmodules` 引用
 Release 标签或显式 WebCommit 使用指定 SHA。Web 检出保留其局部 Git 凭据供构建 fetch，
 应用检出不持久化凭据，避免当前仓库的授权覆盖 Web 仓库授权。
 
+CI 的浅克隆在 fetch 新分支后，HEAD 可能仍指向 gitlink 的旧提交。仅 clone 该目录
+不保证隔离副本含有新 SHA；因此每次在受管构建目录中 checkout 前，先从本地源仓库
+fetch 目标 SHA。该步骤不额外访问远端，也不改变用户源码目录的分支或工作区。
+`tool/test_web_cache_integration.cjs` 覆盖浅克隆新提交和隔离目录复用的回归场景。
+
 ## 本地构建
 
 在真实 Git 工作区中生成资源：

@@ -204,6 +204,10 @@ function main(options) {
       !fs.statSync(path.join(snapshot,'.git')).isDirectory() || path.resolve(git(snapshot,['rev-parse','--show-toplevel'])) !== snapshot) {
     throw new Error('Refusing to modify an unowned Web sandbox');
   }
+  // A shallow source may have fetched this commit without moving HEAD or any
+  // local branch. clone alone need not transfer it, even with --shared. Import
+  // the exact commit from the local checkout for new and reused sandboxes.
+  git(snapshot, ['fetch','--no-tags',source,commit], {stdio:'inherit'});
   // Only this managed sandbox is cleaned. node_modules remains installed.
   if (!snapshot.startsWith(working + path.sep)) throw new Error('Invalid sandbox path');
   git(snapshot, ['clean','-fdx','-e','node_modules/'], {stdio:'inherit'});
