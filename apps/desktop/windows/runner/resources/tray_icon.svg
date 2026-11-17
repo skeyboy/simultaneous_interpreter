@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
- <title>Pnuts 麦控精灵 · 托盘版</title>
- <rect x="8" y="3" width="13" height="18" rx="6.5" fill="#A62DF3"/>
- <circle cx="12" cy="12" r="1.1" fill="white"/>
- <circle cx="17" cy="12" r="1.1" fill="white"/>
- <path d="M12 16Q14.5 19 17 16" stroke="white" stroke-width="1.6" stroke-linecap="round"/>
- <path d="M4.5 16V17C4.5 23 9 26 14.5 26C20 26 24.5 23 24.5 17V16M14.5 26V30M10 30H19" stroke="#A62DF3" stroke-width="2.8" stroke-linecap="round"/>
- <path d="M27 2V12M24.5 5H29.5" stroke="#A62DF3" stroke-width="2.4" stroke-linecap="round"/>
-</svg>
