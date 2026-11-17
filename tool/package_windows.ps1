@@ -1,8 +1,8 @@
 [CmdletBinding()]
 param(
     [ValidateSet('debug', 'release')][string]$BuildMode = 'release',
-    [ValidateSet('x64', 'arm64')]
-    [string]$Architecture = $(if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64') { 'arm64' } else { 'x64' }),
+    [Parameter(Mandatory = $true)][ValidateSet('x64', 'arm64')]
+    [string]$Architecture,
     [string]$Workspace = '',
     [string]$OutputDirectory = '',
     [string]$IsccPath = '',
@@ -26,6 +26,7 @@ param(
     [switch]$DisableWebCache, [switch]$OfflineWeb
 )
 $ErrorActionPreference = 'Stop'
+Write-Host "Building a single-architecture $Architecture package. For distribution to both Intel/AMD and ARM PCs, use tool/package_windows_universal.ps1 with both portable ZIPs."
 if ($SkipBuild -and ($WebBranch -or $WebCommit -or $WebMode -or $AppBranch -or $PrebuiltWebDirectory -or $AppUpdateDefines)) {
     throw 'SkipBuild repackages existing binaries and cannot accept new Web build inputs.'
 }

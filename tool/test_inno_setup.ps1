@@ -1,6 +1,16 @@
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'windows/inno_setup.ps1')
 function Assert($condition, [string]$message) { if (-not $condition) { throw $message } }
+# An unattended packaging invocation must never silently target the build PC.
+# Fail during parameter binding, before allocating a build or invoking Flutter.
+$packagingScript = Join-Path $PSScriptRoot 'package_windows.ps1'
+$previousErrorAction = $ErrorActionPreference
+try {
+    # Windows PowerShell 5.1 wraps native stderr in nonterminating errors.
+    $ErrorActionPreference = 'Continue'
+    $output = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $packagingScript -SkipBuild 2>&1 | Out-String
+} finally { $ErrorActionPreference = $previousErrorAction }
+Assert ($LASTEXITCODE -ne 0 -and $output -match 'MissingMandatoryParameter' -and $output -match 'Architecture') 'Packaging without an explicit architecture must fail before building.'
 # Exercise actual discovery/version parsing before mocking provisioning. This
 # catches the zero-resource launcher and nonstandard install-path regression.
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('si-inno-' + [Guid]::NewGuid().ToString('N'))

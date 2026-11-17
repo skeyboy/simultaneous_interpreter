@@ -23,12 +23,15 @@
 #if TargetArchitecture == "arm64"
   #define AllowedArchitecture "arm64"
   #define MinimumWindows "10.0.22000"
+  #define ArchitectureError "This is an ARM64-only installer. For Intel/AMD PCs, download the x64 or universal installer. 这是 ARM64 专用安装包；Intel/AMD 电脑请使用 x64 或 universal 安装包。"
 #elif TargetArchitecture == "x64"
   #define AllowedArchitecture "x64compatible"
   #define MinimumWindows "10.0.17763"
+  #define ArchitectureError "This installer requires x64-compatible Windows (Windows 10 1809+ on Intel/AMD, or Windows 11 on ARM). 需要支持 x64 的 Windows；不支持 32 位 Windows 或 Windows 10 ARM。"
 #elif TargetArchitecture == "universal"
   #define AllowedArchitecture "x64compatible or arm64"
   #define MinimumWindows "10.0.17763"
+  #define ArchitectureError "This installer supports Intel/AMD 64-bit Windows 10 1809+ and Windows 11 ARM64. 需要 Intel/AMD 64 位 Windows 10 1809+ 或 Windows 11 ARM64；不支持 32 位 Windows。"
 #else
   #error Unsupported TargetArchitecture
 #endif
@@ -59,6 +62,10 @@ RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Messages]
+; Inno's default mentions the Windows version even for CPU architecture errors.
+WindowsVersionNotSupported={#ArchitectureError}
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked

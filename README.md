@@ -32,6 +32,10 @@ flutter build windows --release
 
 支持分别生成 x64（Intel/AMD 64 位）及 ARM64 原生安装包。需要对应架构的 Flutter/Dart SDK、Visual Studio C++ 工具链（含目标架构的运行库）、NuGet，以及 [Inno Setup 6.3+](https://jrsoftware.org/isdl.php)。Flutter 根据 SDK 的架构选择目标，不能在同一个 SDK 中用参数切换架构；两种包由 CI 的独立构建机生成。Windows ARM64 也可通过 x64 模拟运行独立的 x64 Flutter SDK 来生成 x64 包。
 
+**向不同 PC 分发时使用 `windows-universal-<mode>-setup.exe`**（见下方合并命令）。单架构入口必须显式指定 `-Architecture`，不再自动采用构建机架构。`arm64` 安装包不能在 Intel/AMD PC 安装，即使两台电脑都运行 Windows 11。
+
+如果旧安装包提示 `This program does not support the version of Windows your computer is running.`，这是 Inno Setup 的架构不匹配提示：先核对安装包名和“设置 → 系统 → 系统信息”中的系统类型，Intel/AMD 64 位电脑改用 x64 或 universal 包。新安装器会直接说明所需架构和应下载的包。Windows 版本低于最低要求会触发另一条版本提示；不能通过删除架构限制或改文件名使 ARM64 程序在 x64 Windows 上运行。诊断和验证记录见 [分发兼容性修复](docs/windows-distribution-compatibility.md)。
+
 在本地磁盘的仓库根目录执行：
 
 ```powershell
