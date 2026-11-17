@@ -30,6 +30,15 @@ try {
     Assert $rejected 'Refresh failure must stop instead of silently using stale tools'
     Assert ([IO.File]::ReadAllText($file) -eq 'signed-fixture') 'Failed refresh must preserve valid cached bytes'
     Assert (@(Get-ChildItem -LiteralPath $fixture -Filter '*.exe').Count -eq 1) 'Partial downloads must be removed'
+    $downloadsBeforeLock = $testCacheState.downloads
+    $held = [IO.File]::Open((Join-Path $fixture 'webview.lock'), 'Open', 'ReadWrite', 'None')
+    try {
+        $busy = $false
+        try { Get-CachedWebViewBootstrapper -CacheDirectory $fixture -LockWaitSeconds 0 | Out-Null }
+        catch { $busy = $_.Exception.Message -like '*cache is busy*' }
+        Assert $busy 'Busy tool cache must produce an actionable bounded failure'
+        Assert ($testCacheState.downloads -eq $downloadsBeforeLock) 'Busy cache must not start a competing download'
+    } finally { $held.Dispose() }
     Write-Host 'Tool cache: verified reuse, corruption recovery, expiration and failed refresh checks passed.'
 } finally {
     $resolved = [IO.Path]::GetFullPath($fixture)

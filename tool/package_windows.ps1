@@ -6,6 +6,9 @@ param(
     [string]$Workspace = '',
     [string]$OutputDirectory = '',
     [string]$IsccPath = '',
+    [string]$StageRoot = '',
+    [switch]$RepairDependencies,
+    [switch]$PreflightOnly,
     [string]$StartupUrl = '',
     [string]$ReleaseVersion = '',
     [string]$AppUpdateDefines = '',
@@ -29,6 +32,7 @@ if ($SkipBuild -and ($WebBranch -or $WebCommit -or $WebMode -or $AppBranch -or $
 . (Join-Path $PSScriptRoot 'windows/build_performance.ps1')
 . (Join-Path $PSScriptRoot 'windows/startup_config.ps1')
 . (Join-Path $PSScriptRoot 'windows/package_version.ps1')
+. (Join-Path $PSScriptRoot 'windows/package_preflight.ps1')
 $StartupUrl = Get-WindowsStartupUrl $StartupUrl
 if (-not $Workspace) { $Workspace = Join-Path $PSScriptRoot '..' }
 $root = (Resolve-Path -LiteralPath $Workspace).ProviderPath
@@ -52,21 +56,12 @@ if ($root.StartsWith('\\') -or [IO.DriveInfo]::new($drive).DriveType -eq [IO.Dri
 }
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root 'dist/windows' }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
-if (-not $BuildOnly -and -not $PortableOnly -and -not $IsccPath) {
-    $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-    if ($compiler) { $IsccPath = $compiler.Source }
-    foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles, (Join-Path $env:LOCALAPPDATA 'Programs'))) {
-        if (-not $IsccPath -and $base) {
-            foreach ($folder in @('Inno Setup 7', 'Inno Setup 6')) {
-                $candidate = Join-Path $base "$folder/ISCC.exe"
-                if (-not $IsccPath -and (Test-Path -LiteralPath $candidate)) { $IsccPath = $candidate }
-            }
-        }
-    }
-}
-if (-not $BuildOnly -and -not $PortableOnly -and (-not $IsccPath -or -not (Test-Path -LiteralPath $IsccPath))) {
-    throw 'Install Inno Setup 6.3 or newer (https://jrsoftware.org/isdl.php), or pass -IsccPath.'
-}
+$preflight = Invoke-WindowsPackagePreflight -Workspace $root -Architecture $Architecture -BuildMode $BuildMode `
+    -OutputDirectory $OutputDirectory -StageRoot $StageRoot -IsccPath $IsccPath -PrebuiltWebDirectory $PrebuiltWebDirectory `
+    -ReleaseVersion $ReleaseVersion -BuildNumber $BuildNumber `
+    -SkipBuild:$SkipBuild -SkipInstaller:$PortableOnly -BuildOnly:$BuildOnly -RepairDependencies:$RepairDependencies
+if ($PreflightOnly) { Write-Host "Preflight report: $($preflight.reportPath)"; return }
+$IsccPath = $preflight.IsccPath
 $identity = Resolve-WindowsPackageVersion -Workspace $root -ReleaseVersion $ReleaseVersion -BuildNumber $BuildNumber
 $version = $identity.Version
 $buildNumber = $identity.BuildNumber
@@ -75,9 +70,11 @@ $packageName = "simultaneous-interpreter-$version+$buildNumber-windows-$Architec
 $configuration = if ($BuildMode -eq 'debug') { 'Debug' } else { 'Release' }
 $lockDirectory = Join-Path $root 'build/web-locks'
 New-Item -ItemType Directory -Force -Path $lockDirectory | Out-Null
-$packageLock = [IO.File]::Open((Join-Path $lockDirectory 'desktop.package.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+try { $packageLock = [IO.File]::Open((Join-Path $lockDirectory 'desktop.package.lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
+catch [IO.IOException] { throw "Another packaging task is using $root. Wait or use an isolated checkout. $($_.Exception.Message)" }
 $previousPath = $env:PATH
 try {
+if ($preflight.NugetPath) { $env:PATH = (Split-Path $preflight.NugetPath -Parent) + ';' + $env:PATH }
 $packageTimings = [Collections.Generic.List[object]]::new()
 $totalWatch = [Diagnostics.Stopwatch]::StartNew()
 $phaseWatch = [Diagnostics.Stopwatch]::StartNew()
@@ -85,12 +82,12 @@ $completed = $false
 $webTimings = Join-Path $OutputDirectory "$packageName.web-timings.json"
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
 $release = Join-Path $root "apps/desktop/build/windows/$Architecture/runner/$configuration"
-$nugetDirectory = Join-Path $env:USERPROFILE 'Documents/developments/nuget'
-if ((Test-Path (Join-Path $nugetDirectory 'nuget.exe')) -and ($env:PATH -split ';') -notcontains $nugetDirectory) { $env:PATH = "$nugetDirectory;$env:PATH" }
-
 if (-not $SkipBuild) {
     & (Join-Path $root 'tool/build_web.ps1') -Mode $BuildMode -WebBranch $WebBranch -WebCommit $WebCommit -WebMode $WebMode -AppBranch $AppBranch -PrebuiltWebDirectory $PrebuiltWebDirectory -CacheDirectory $WebCacheDirectory -DisableCache:$DisableWebCache -Offline:$OfflineWeb -TimingsPath $webTimings
     $expectedWebManifest = (Get-FileHash -LiteralPath (Join-Path $root "apps/desktop/assets/web/$BuildMode/web-build.json") -Algorithm SHA256).Hash
+    if (-not $BuildOnly) {
+        Assert-PackageWebPaths -WebDirectory (Join-Path $root "apps/desktop/assets/web/$BuildMode") -Bundle (Join-Path $preflight.StagePath $packageName) -BuildMode $BuildMode
+    }
     Add-PackageTiming $packageTimings $phaseWatch 'web'
     # Flutter selects the target from the Dart SDK ABI; it has no Windows cross-build flag.
     $dartVersion = (& dart --version 2>&1 | Out-String)
@@ -139,25 +136,17 @@ if ($LASTEXITCODE -ne 0) { throw 'Native binaries depend on non-distributable De
 if ($BuildOnly) { $completed = $true; Write-Host "Built application: $release"; return }
 
 # Stage in a new directory so old releases cannot leak into the installer.
-$stage = Join-Path $root ("build/windows-package/" + [Guid]::NewGuid().ToString('N'))
+$stage = $preflight.StagePath
 $bundle = Join-Path $stage $packageName
+Assert-PackageWebPaths -WebDirectory $webResources -Bundle $bundle -BuildMode $BuildMode
 New-Item -ItemType Directory -Force -Path $bundle, $OutputDirectory | Out-Null
-Copy-Item -Path (Join-Path $release '*') -Destination $bundle -Recurse
+foreach ($item in (Get-ChildItem -LiteralPath $release)) { Copy-Item -LiteralPath $item.FullName -Destination $bundle -Recurse }
 Write-WindowsStartupConfig $bundle $StartupUrl
 @{version = $version; buildNumber = $buildNumber; architecture = $Architecture; buildMode = $BuildMode; webMode = (Get-Content (Join-Path $webResources 'web-build.json') -Raw | ConvertFrom-Json).viteMode} |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $bundle 'package-version.json') -Encoding utf8
 
 # App-local VC runtime: users need no separate Visual C++ redistributable installation.
-$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-$vs = & $vswhere -latest -products '*' -property installationPath
-if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Visual Studio C++ redistributable files are required.' }
-$redist = Join-Path $vs 'VC/Redist/MSVC'
-$crt = Get-ChildItem -LiteralPath $redist -Directory |
-    Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
-    Sort-Object { [version]$_.Name } -Descending |
-    ForEach-Object { Get-ChildItem -Path (Join-Path $_.FullName "$Architecture/Microsoft.VC*.CRT") -Directory -ErrorAction SilentlyContinue } |
-    Select-Object -First 1
-if (-not $crt) { throw "Install the Visual Studio $Architecture C++ runtime/toolchain components." }
+$crt = Get-Item -LiteralPath $preflight.RuntimeDirectory
 Get-ChildItem -LiteralPath $crt.FullName -Filter '*.dll' |
     # The ARM64 redist also contains an x64 vcruntime140_1.dll for emulation.
     Where-Object { $Architecture -ne 'arm64' -or $_.Name -ne 'vcruntime140_1.dll' } |
@@ -185,9 +174,10 @@ foreach ($binary in (Get-ChildItem -LiteralPath $bundle -File | Where-Object { $
     } finally { $reader.Dispose() }
 }
 Add-PackageTiming $packageTimings $phaseWatch 'stage-and-runtime'
+Assert-PackageSourcePaths -Directory $bundle -RelativePaths @(Get-ChildItem -LiteralPath $bundle -Recurse -File | ForEach-Object { $_.FullName.Substring($bundle.Length + 1) })
 $artifacts = @()
 if (-not $PortableOnly) {
-    $bootstrapper = Get-CachedWebViewBootstrapper
+    $bootstrapper = $preflight.Bootstrapper
     Add-PackageTiming $packageTimings $phaseWatch 'webview-bootstrapper'
     $signature = Get-AuthenticodeSignature -FilePath $bootstrapper
     if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
@@ -195,8 +185,8 @@ if (-not $PortableOnly) {
     }
     $installerScript = Join-Path $PSScriptRoot 'windows/installer.iss'
     $compressionMethod = if ($Compression -eq 'fast') { 'lzma2/fast' } else { 'lzma2/ultra64' }
-    & $IsccPath "/DCompressionMethod=$compressionMethod" "/DAppVersion=$version" "/DBuildNumber=$buildNumber" "/DBuildMode=$BuildMode" "/DTargetArchitecture=$Architecture" "/DSourceDir=$bundle" "/DOutputDir=$OutputDirectory" "/DPackageName=$packageName" "/DWebViewBootstrapper=$bootstrapper" $installerScript
-    if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
+    $installerArguments = @("/DCompressionMethod=$compressionMethod", "/DAppVersion=$version", "/DBuildNumber=$buildNumber", "/DBuildMode=$BuildMode", "/DTargetArchitecture=$Architecture", "/DSourceDir=$bundle", "/DOutputDir=$OutputDirectory", "/DPackageName=$packageName", "/DWebViewBootstrapper=$bootstrapper", $installerScript)
+    Invoke-PackageInstaller -Compiler $IsccPath -Arguments $installerArguments -LogPath (Join-Path $OutputDirectory "$packageName.inno.log")
     Add-PackageTiming $packageTimings $phaseWatch 'inno-setup'
     $installer = Join-Path $OutputDirectory "$packageName-setup.exe"
     if (-not (Test-Path -LiteralPath $installer)) { throw 'Installer output is missing.' }

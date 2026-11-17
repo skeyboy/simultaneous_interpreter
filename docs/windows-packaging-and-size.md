@@ -1,5 +1,8 @@
 # Windows 安装包压缩与 Debug / Release 构建
 
+打包现在先执行统一的依赖与能力检查，再使用独立短路径暂存。
+检查项、自动处理范围、故障矩阵和诊断报告见 [打包前置检查](windows-package-preflight.md)。
+
 ## 两种 EXE
 
 `simultaneous_interpreter.exe` 是应用程序，需要同目录 DLL 和 data；`*-setup.exe` 是将整套运行文件安装到电脑的安装器。Debug/Release 决定应用构建模式，x64/ARM64 决定目标架构，是不同维度。
