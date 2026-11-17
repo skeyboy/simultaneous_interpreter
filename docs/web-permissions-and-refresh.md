@@ -1,5 +1,20 @@
 # 在线页面麦克风权限与刷新
 
+## Windows Flutter 刷新后设备列表恢复（2026-11-16）
+
+本轮人工复现：译员页面刷新后列表为空，首次点击下拉框只出现默认设备，再次点击才显示全部设备。宿主保存的站点授权仍存在；Web 译员入口的 `initialize(0, true)` 跳过了权限恢复，下拉框仅在 focus 后异步恢复设备信息，原生下拉菜单打开时使用了尚未更新的列表。仅修正平台识别和权限探测并不足以修复首次进入的问题。
+
+Web 修复位于 `web/conference-translation-control/src/components/control/hooks/useMicrophone.ts`、`useDeviceDetection.ts` 和 `src/view/interpreter/hooks/useInterpreterAudio.ts`：
+
+- Windows Flutter 优先采用浏览器采集路径，避免持久化的 Electron `deviceType` 将其分派到 IPC 路径。
+- 包括最小初始化在内，先通过 `getUserMedia({audio:true})` 到达宿主授权处理，再在探测音轨存活期间读取真实设备名称；不以浏览器 profile 的 Permissions API 状态替代真实访问结果。并发探测合并，设备列表或名称延迟时重试，成功或失败均释放探测音轨。
+- 最小初始化只恢复设备和默认选择，不创建录音流。译员页面在该过程完成前禁用设备选择；探测后避免立即再次枚举并用受限结果覆盖完整列表。忽略迟到的旧枚举结果；有完整快照时，浏览器返回非空但无名称的受限列表不会被当作硬件移除。快照仅用于显示，后续实际访问仍经过宿主、浏览器和系统检查。
+- Flutter 授权持久化及 WebView2 `SavesInProfile=FALSE` 策略保持原样。
+
+验证：新增 `scripts/test-windows-microphone-refresh.cjs`，覆盖刷新后的新文档、旧平台配置、浏览器权限状态与宿主授权不一致、最小初始化、下拉框初始化忙状态、重复枚举、并发探测、设备/名称延迟、受限列表覆盖和音轨释放。修复前的设备检测代码运行该测试会因未发起实际采集而失败。Flutter WebView 会话/麦克风弹窗共两项测试通过；译员桌面入口、组件和原生快捷键回归通过。两轮 Web 完整构建均通过，第二轮耗时 6 分 36 秒，日志位于本地 `build/microphone-refresh-20261116/web-build-v2.log`。
+
+使用 `npm run dev -- --host 127.0.0.1` 启动开发服务，地址 `http://127.0.0.1:8081/`。第二轮修复后，用户在 Windows Flutter 客户端整页刷新核验，反馈“首次打开就有完整设备，录音正常”。本轮自动真实设备探测入口构建因运行中应用锁定 WebView2Loader.dll 未完成，未将其计为通过；实际设备结果来自上述人工核验，临时入口未加入业务工程。
+
 ## 页面右键菜单（2026-11-16）
 
 仅 Debug 的主窗口和业务副窗口提供“刷新”“返回”“查看日志”右键菜单；Release 不显示宿主右键菜单，也关闭浏览器和页面自定义菜单。没有历史记录时返回置灰；刷新读取当前 WebView URL，保留当前路由、query 和 hash，返回调用当前 WebView 的历史后退。“查看日志”使用现有独立日志窗口服务，不依赖页面是否能后退。菜单文案随宿主语言切换，已覆盖现有九种语言。
