@@ -16,6 +16,22 @@ Web 源码放在 `web/conference-translation-control`，由 `.gitmodules` 引用
 
 要求 Node 24.x、npm 11.x，以及现有 Flutter/Windows 工具链。默认分支和环境映射位于 `config/web-build.json`；当前应用 main 对应手工提供仓库所在的 Web test_yz_2.3.8，gray 对应 Web gray。未知应用分支需明确传入 Web 分支和 mode，不默默猜测。Release tag CI 使用 gitlink 锁定的 Web 提交。
 
+## GitHub Actions 私有 Web 仓库权限
+
+应用仓库与 Web 仓库分别检出：应用使用当前仓库的 `GITHUB_TOKEN`，Web 使用
+应用仓库 Actions secret `WEB_REPO_TOKEN`。该 secret 必须能读取私有仓库
+`ttsszzyy/conference-translation-control`；默认 `GITHUB_TOKEN` 不具备跨仓库权限。
+可使用仅授权 Web 仓库、具有 Contents 读取权限的 fine-grained token，并完成
+仓库所属账号/组织要求的批准。不要将 token 写入代码或构建参数。
+
+配置入口：应用仓库 Settings → Secrets and variables → Actions → New repository secret。
+缺少 secret 时流程会在检出 Web 前报告配置错误。secret 已存在但过期、仓库授权错误或
+组织审批未通过时，需要更新凭据；私有仓库可能仍返回 `Repository not found`。
+
+初次检出使用应用 gitlink 锁定的 Web SHA；随后的 Web 构建继续按原规则 fetch 最新分支，
+Release 标签或显式 WebCommit 使用指定 SHA。Web 检出保留其局部 Git 凭据供构建 fetch，
+应用检出不持久化凭据，避免当前仓库的授权覆盖 Web 仓库授权。
+
 ## 本地构建
 
 在真实 Git 工作区中生成资源：

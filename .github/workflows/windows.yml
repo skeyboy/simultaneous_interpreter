@@ -38,8 +38,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
+      - name: Check private Web repository access configuration
+        shell: pwsh
+        env:
+          WEB_REPO_TOKEN: ${{ secrets.WEB_REPO_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WEB_REPO_TOKEN)) {
+            throw 'Set the WEB_REPO_TOKEN Actions secret with read access to ttsszzyy/conference-translation-control. GITHUB_TOKEN cannot read this separate private repository.'
+          }
+      - name: Resolve pinned Web checkout
+        id: web-source
+        shell: pwsh
+        run: |
+          $webCheckout = (& git rev-parse HEAD:web/conference-translation-control).Trim()
+          if ($LASTEXITCODE -ne 0 -or $webCheckout -notmatch '^[0-9a-f]{40}$') { throw 'Invalid Web submodule commit.' }
+          "ref=$webCheckout" >> $env:GITHUB_OUTPUT
+      - name: Checkout private Web repository
+        uses: actions/checkout@v4
+        with:
+          repository: ttsszzyy/conference-translation-control
+          ref: ${{ steps.web-source.outputs.ref }}
+          path: web/conference-translation-control
+          token: ${{ secrets.WEB_REPO_TOKEN }}
           submodules: recursive
-          token: ${{ secrets.WEB_REPO_TOKEN || github.token }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
