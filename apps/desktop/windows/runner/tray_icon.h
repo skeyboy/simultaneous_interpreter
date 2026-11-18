@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <functional>
 #include <string>
+#include "app_branding.h"
 
 // Process-level notification icon. Its hidden host outlives business windows.
 class TrayIcon {
@@ -19,7 +20,7 @@ class TrayIcon {
   static LRESULT CALLBACK WindowProc(HWND, UINT, WPARAM, LPARAM);
   bool HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
   void Remove();
-  std::wstring title_ = L"Simultaneous Interpreter";
+  std::wstring title_ = AppBrandName();
   std::wstring show_ = L"Show main window";
   std::wstring exit_label_ = L"Exit app";
   HWND window_ = nullptr;

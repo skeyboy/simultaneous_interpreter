@@ -49,9 +49,12 @@ class WindowBridgeApi {
   Future<Map<String, Object?>> open(Object? data) => windows.open(
     WindowCreateOptions.fromJson(
       data == null
-          ? {'title': t.native.secondaryTitle}
+          ? {'title': AppBranding.inText(t.native.secondaryTitle, t.appTitle)}
           : data is Map && !data.containsKey('title')
-          ? {...data, 'title': t.native.secondaryTitle}
+          ? {
+              ...data,
+              'title': AppBranding.inText(t.native.secondaryTitle, t.appTitle),
+            }
           : data,
     ),
   );

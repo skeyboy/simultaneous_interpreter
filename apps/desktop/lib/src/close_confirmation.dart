@@ -71,7 +71,12 @@ class _CloseConfirmationDialogState extends State<_CloseConfirmationDialog> {
         child: AlertDialog(
           scrollable: true,
           constraints: const BoxConstraints(maxWidth: 480),
-          title: Text(strings.title),
+          title: Text(
+            AppBranding.inText(
+              strings.title,
+              Translations.of(context).appTitle,
+            ),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,

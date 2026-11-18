@@ -1,0 +1,34 @@
+// Use .rc2: the resource compiler ignores resource declarations in .h includes.
+// Included once per display-language resource by Runner.rc.
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION VERSION_AS_NUMBER
+ PRODUCTVERSION VERSION_AS_NUMBER
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+#ifdef _DEBUG
+ FILEFLAGS VS_FF_DEBUG
+#else
+ FILEFLAGS 0x0L
+#endif
+ FILEOS VOS__WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK BRAND_LANGUAGE_BLOCK
+        BEGIN
+            VALUE "CompanyName", "com.interpreter" "\0"
+            VALUE "FileDescription", BRAND_TITLE BRAND_DEBUG "\0"
+            VALUE "FileVersion", VERSION_AS_STRING "\0"
+            VALUE "InternalName", "simultaneous_interpreter" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 com.interpreter. All rights reserved." "\0"
+            VALUE "OriginalFilename", "simultaneous_interpreter.exe" "\0"
+            VALUE "ProductName", BRAND_TITLE BRAND_DEBUG "\0"
+            VALUE "ProductVersion", VERSION_AS_STRING "\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", BRAND_LANGUAGE_ID, 1200
+    END
+END

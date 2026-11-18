@@ -73,38 +73,64 @@ IDI_TRAY_ICON           ICON                    "resources\\tray_icon.ico"
 #define VERSION_AS_STRING "1.0.0"
 #endif
 
-VS_VERSION_INFO VERSIONINFO
- FILEVERSION VERSION_AS_NUMBER
- PRODUCTVERSION VERSION_AS_NUMBER
- FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
-#ifdef _DEBUG
- FILEFLAGS VS_FF_DEBUG
+#if defined(SI_DEBUG_BUILD) || defined(_DEBUG)
+#define BRAND_DEBUG " Debug"
 #else
- FILEFLAGS 0x0L
+#define BRAND_DEBUG ""
 #endif
- FILEOS VOS__WINDOWS32
- FILETYPE VFT_APP
- FILESUBTYPE 0x0L
-BEGIN
-    BLOCK "StringFileInfo"
-    BEGIN
-        BLOCK "040904e4"
-        BEGIN
-            VALUE "CompanyName", "com.interpreter" "\0"
-            VALUE "FileDescription", "译员同传" "\0"
-            VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "simultaneous_interpreter" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.interpreter. All rights reserved." "\0"
-            VALUE "OriginalFilename", "simultaneous_interpreter.exe" "\0"
-            VALUE "ProductName", "译员同传" "\0"
-            VALUE "ProductVersion", VERSION_AS_STRING "\0"
-        END
-    END
-    BLOCK "VarFileInfo"
-    BEGIN
-        VALUE "Translation", 0x409, 1252
-    END
-END
+
+#define BRAND_TITLE "Simultaneous Interpreter"
+#define BRAND_LANGUAGE_BLOCK "040904b0"
+#define BRAND_LANGUAGE_ID 0x0409
+#include "brand_version_info.rc2"
+#undef BRAND_TITLE
+#undef BRAND_LANGUAGE_BLOCK
+#undef BRAND_LANGUAGE_ID
+
+LANGUAGE LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED
+#define BRAND_TITLE "译员同传"
+#define BRAND_LANGUAGE_BLOCK "080404b0"
+#define BRAND_LANGUAGE_ID 0x0804
+#include "brand_version_info.rc2"
+#undef BRAND_TITLE
+#undef BRAND_LANGUAGE_BLOCK
+#undef BRAND_LANGUAGE_ID
+
+LANGUAGE LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL
+#define BRAND_TITLE "譯員同傳"
+#define BRAND_LANGUAGE_BLOCK "040404b0"
+#define BRAND_LANGUAGE_ID 0x0404
+#include "brand_version_info.rc2"
+#undef BRAND_TITLE
+#undef BRAND_LANGUAGE_BLOCK
+#undef BRAND_LANGUAGE_ID
+
+LANGUAGE LANG_CHINESE, SUBLANG_CHINESE_SINGAPORE
+#define BRAND_TITLE "译员同传"
+#define BRAND_LANGUAGE_BLOCK "100404b0"
+#define BRAND_LANGUAGE_ID 0x1004
+#include "brand_version_info.rc2"
+#undef BRAND_TITLE
+#undef BRAND_LANGUAGE_BLOCK
+#undef BRAND_LANGUAGE_ID
+
+LANGUAGE LANG_CHINESE, SUBLANG_CHINESE_HONGKONG
+#define BRAND_TITLE "譯員同傳"
+#define BRAND_LANGUAGE_BLOCK "0c0404b0"
+#define BRAND_LANGUAGE_ID 0x0c04
+#include "brand_version_info.rc2"
+#undef BRAND_TITLE
+#undef BRAND_LANGUAGE_BLOCK
+#undef BRAND_LANGUAGE_ID
+
+LANGUAGE LANG_CHINESE, SUBLANG_CHINESE_MACAU
+#define BRAND_TITLE "譯員同傳"
+#define BRAND_LANGUAGE_BLOCK "140404b0"
+#define BRAND_LANGUAGE_ID 0x1404
+#include "brand_version_info.rc2"
+#undef BRAND_TITLE
+#undef BRAND_LANGUAGE_BLOCK
+#undef BRAND_LANGUAGE_ID
 
 #endif    // English (United States) resources
 /////////////////////////////////////////////////////////////////////////////

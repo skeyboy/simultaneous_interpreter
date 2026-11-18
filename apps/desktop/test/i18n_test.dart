@@ -35,7 +35,8 @@ void main() {
     expect(find.text('Developer mode'), findsOneWidget);
   });
 
-  test('native titles and tray labels use the current translations', () async {
+  test('Web language changes retain the Windows product name', () async {
+    AppBranding.useWindowsTitle('译员同传 Debug');
     const channel = MethodChannel('interpreter/windows');
     final calls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -47,13 +48,13 @@ void main() {
       () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, null),
     );
-    for (final locale in [AppLocale.en, AppLocale.zhCn]) {
+    for (final locale in [AppLocale.en, AppLocale.ru, AppLocale.zhCn]) {
       await LocaleSettings.setLocale(locale);
       await NativeDesktopWindows.updateLocalizedStrings();
       expect(calls.last.method, 'setLocalizedStrings');
       expect(calls.last.arguments, {
-        'appTitle': t.appTitle,
-        'logsTitle': t.logs.title,
+        'appTitle': '译员同传 Debug',
+        'logsTitle': t.logs.title.replaceAll(t.appTitle, '译员同传 Debug'),
         'showMain': t.native.showMain,
         'exit': t.native.exit,
       });

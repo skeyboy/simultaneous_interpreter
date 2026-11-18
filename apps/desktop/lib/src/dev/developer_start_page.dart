@@ -1,5 +1,6 @@
 import 'package:interpreter_localization/interpreter_localization.dart';
 import 'package:flutter/material.dart';
+
 import '../web_page_url.dart';
 
 class DeveloperStartPage extends StatefulWidget {
@@ -41,7 +42,14 @@ class _DeveloperStartPageState extends State<DeveloperStartPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(Translations.of(context).developer.title)),
+    appBar: AppBar(
+      title: Text(
+        AppBranding.inText(
+          Translations.of(context).developer.title,
+          Translations.of(context).appTitle,
+        ),
+      ),
+    ),
     body: Center(
       child: SingleChildScrollView(
         child: ConstrainedBox(

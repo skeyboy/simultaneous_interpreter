@@ -137,7 +137,7 @@ class _InterpreterAppState extends State<InterpreterApp> {
         locale: TranslationProvider.of(context).flutterLocale,
         supportedLocales: AppLocaleUtils.supportedLocales,
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        title: strings.appTitle,
+        title: AppBranding.title,
         theme: theme,
         home: DeveloperStartPage(
           onEnter: _start,
@@ -178,7 +178,7 @@ class _InterpreterAppState extends State<InterpreterApp> {
     }
     return MaterialApp.router(
       builder: widget.closeConfirmation?.build,
-      title: strings.appTitle,
+      title: AppBranding.title,
       theme: theme,
       locale: TranslationProvider.of(context).flutterLocale,
       supportedLocales: AppLocaleUtils.supportedLocales,

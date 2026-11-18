@@ -70,7 +70,7 @@ void FlutterWindow::HideToTray() {
     // A transient Explorer failure must not turn an ordinary close into exit.
     ::ShowWindow(GetHandle(), SW_SHOW);
     ::MessageBoxW(GetHandle(), L"\u7cfb\u7edf\u6258\u76d8\u6682\u4e0d\u53ef\u7528\uff0c\u7a97\u53e3\u5c06\u4fdd\u6301\u6253\u5f00\u3002",
-        L"\u8bd1\u5458\u540c\u4f20", MB_OK | MB_ICONINFORMATION);
+        AppBrandName().c_str(), MB_OK | MB_ICONINFORMATION);
     return;
   }
   backgrounded_ = true;
@@ -80,7 +80,7 @@ void FlutterWindow::HideToTray() {
 void FlutterWindow::RestoreFromTray() {
   if (closing_) return;
   if (!GetHandle()) {
-    if (!Create(L"\u8bd1\u5458\u540c\u4f20", Win32Window::Point(10, 10), Win32Window::Size(1280, 720))) return;
+    if (!Create(AppBrandName(), Win32Window::Point(10, 10), Win32Window::Size(1280, 720))) return;
     SetQuitOnClose(false);
   }
   backgrounded_ = false;

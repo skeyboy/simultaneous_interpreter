@@ -57,7 +57,7 @@ class _LogViewerPageState extends State<LogViewerPage> {
     final visible = buffer.visible(search: search, level: level);
     return Scaffold(
       appBar: AppBar(
-        title: Text(strings.logs.title),
+        title: Text(AppBranding.inText(strings.logs.title, strings.appTitle)),
         actions: [
           TextButton(
             onPressed: () {

@@ -190,6 +190,11 @@ void FlutterWindow::ConfigureWindowChannel() {
     } else if (call.method_name() == "getContext") {
       auto state = std::get<flutter::EncodableMap>(WindowState());
       state[flutter::EncodableValue("data")] = initial_data_;
+      const auto brand = AppBrandName();
+      const int bytes = ::WideCharToMultiByte(CP_UTF8, 0, brand.data(), static_cast<int>(brand.size()), nullptr, 0, nullptr, nullptr);
+      std::string title(bytes, '\0');
+      ::WideCharToMultiByte(CP_UTF8, 0, brand.data(), static_cast<int>(brand.size()), title.data(), bytes, nullptr, nullptr);
+      state[flutter::EncodableValue("appTitle")] = flutter::EncodableValue(title);
       state[flutter::EncodableValue("role")] = flutter::EncodableValue(log_viewer_ ? "logs" : "business");
       result->Success(flutter::EncodableValue(state));
     } else if (call.method_name() == "startDragging") {
@@ -277,7 +282,6 @@ void FlutterWindow::ConfigureWindowChannel() {
       using flutter::EncodableMap;
       const EncodableMap empty;
       const EncodableMap log_options{
-        {EncodableValue("title"), EncodableValue("Interpreter Logs")},
         {EncodableValue("width"), EncodableValue(1100)},
         {EncodableValue("height"), EncodableValue(720)}
       };
@@ -305,7 +309,7 @@ void FlutterWindow::ConfigureWindowChannel() {
           !number("x", 80, -32768, 32767, x) || !number("y", 80, -32768, 32767, y)) {
         result->Error("INVALID_ARGUMENT", "Invalid window bounds"); return;
       }
-      std::wstring title = L"Simultaneous Interpreter - Secondary window";
+      std::wstring title = AppWindowTitle(opening_logs);
       if (const auto* value = get("title")) {
         auto text = std::get_if<std::string>(value);
         if (!text || text->empty() || text->find('\0') != std::string::npos) {
@@ -334,7 +338,7 @@ void FlutterWindow::ConfigureWindowChannel() {
       }
       if (opening_logs) {
         root_->log_window_ = child.get();
-        ::SetWindowTextW(child->GetHandle(), L"Simultaneous Interpreter - Logs");
+        ::SetWindowTextW(child->GetHandle(), AppWindowTitle(true).c_str());
       }
       child->SetQuitOnClose(false);
       const auto state = child->WindowState();

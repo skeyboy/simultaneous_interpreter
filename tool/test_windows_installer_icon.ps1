@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$SourceDir,
     [Parameter(Mandatory = $true)][string]$WebViewBootstrapper,
@@ -17,7 +17,7 @@ New-Item -ItemType Directory -Path $stage | Out-Null
 $template = Get-Content (Join-Path $PSScriptRoot 'windows/installer.iss') -Raw -Encoding UTF8
 $template = $template.Replace('B5B871AF-9EBF-4D87-8C3B-59DCBBD36BC0', [Guid]::NewGuid().ToString())
 $appName = [string][char]0x8BD1 + [char]0x5458 + [char]0x540C + [char]0x4F20
-$template = $template.Replace($appName, $testName).Replace('Programs\SimultaneousInterpreter', "Programs\$testName")
+$template = $template.Replace('Simultaneous Interpreter', $testName).Replace('譯員同傳', $testName).Replace($appName, $testName).Replace('Programs\SimultaneousInterpreter', "Programs\$testName")
 $template = $template.Replace('#define ProductFolder "SimultaneousInterpreter"', "#define ProductFolder `"$testName`"")
 $script = Join-Path $stage 'installer.iss'
 [IO.File]::WriteAllText($script, $template, [Text.UTF8Encoding]::new($true))

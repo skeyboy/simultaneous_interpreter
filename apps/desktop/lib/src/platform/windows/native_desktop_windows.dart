@@ -18,8 +18,8 @@ class NativeDesktopWindows implements DesktopWindows {
 
   static Future<void> updateLocalizedStrings() =>
       _channel.invokeMethod<void>('setLocalizedStrings', {
-        'appTitle': t.appTitle,
-        'logsTitle': t.logs.title,
+        'appTitle': AppBranding.title,
+        'logsTitle': AppBranding.inText(t.logs.title, t.appTitle),
         'showMain': t.native.showMain,
         'exit': t.native.exit,
       });

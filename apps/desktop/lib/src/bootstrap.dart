@@ -73,6 +73,9 @@ Future<void> bootstrap([List<String> arguments = const []]) async {
   }, confirmClose: closeConfirmation.request);
   final windows = getIt<DesktopWindows>();
   final context = await windows.getContext();
+  if (context['appTitle'] case final String title) {
+    AppBranding.useWindowsTitle(title);
+  }
   ownsWebHost = context['isMain'] == true;
   await NativeAppUpdate.instance.initialize(ownsWebHost);
   if (ownsWebHost) webHost.install();
@@ -126,7 +129,7 @@ Future<void> bootstrap([List<String> arguments = const []]) async {
             ? TranslationProvider(
                 child: Builder(
                   builder: (context) => MaterialApp(
-                    title: Translations.of(context).logs.title,
+                    title: AppBranding.inText(t.logs.title, t.appTitle),
                     locale: TranslationProvider.of(context).flutterLocale,
                     supportedLocales: AppLocaleUtils.supportedLocales,
                     localizationsDelegates:

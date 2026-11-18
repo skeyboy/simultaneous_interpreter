@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([Parameter(Mandatory=$true)][string]$InputsFile,
       [string]$IsccPath='C:/Program Files/Inno Setup 7/ISCC.exe')
 $ErrorActionPreference='Stop'
@@ -15,7 +15,7 @@ $template=Get-Content -LiteralPath (Join-Path $root 'tool/windows/installer.iss'
 $template=$template.Replace('B5B871AF-9EBF-4D87-8C3B-59DCBBD36BC0',[Guid]::NewGuid().ToString())
 $template=$template.Replace('50F8771A-88BB-4DCD-957F-7BDA23FB7214',[Guid]::NewGuid().ToString())
 $title=[string][char]0x8BD1+[char]0x5458+[char]0x540C+[char]0x4F20
-$template=$template.Replace($title,$name).Replace('Programs\SimultaneousInterpreter',"Programs\$name")
+$template=$template.Replace('Simultaneous Interpreter',$name).Replace('譯員同傳',$name).Replace($title,$name).Replace('Programs\SimultaneousInterpreter',"Programs\$name")
 $template=$template.Replace('#define ProductFolder "SimultaneousInterpreter"',"#define ProductFolder `"$name`"")
 $template=$template.Replace('#define ProductFolder "SimultaneousInterpreterDebug"',"#define ProductFolder `"$name-Debug`"")
 $script=Join-Path $stage 'installer.iss'

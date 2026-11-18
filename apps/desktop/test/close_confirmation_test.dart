@@ -44,47 +44,48 @@ void main() {
     expect(find.text('workspace'), findsOneWidget);
   });
 
-  testWidgets('open dialog follows language changes and retains its selection', (
-    tester,
-  ) async {
-    final controller = await mount(tester);
-    final decision = controller.request();
-    await tester.pumpAndSettle();
-    expect(find.text('关闭译员同传窗口？'), findsOneWidget);
-    await tester.tap(find.byType(CheckboxListTile));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'open dialog follows language changes and retains its selection',
+    (tester) async {
+      final controller = await mount(tester);
+      final decision = controller.request();
+      await tester.pumpAndSettle();
+      expect(find.text('关闭${AppBranding.title}窗口？'), findsOneWidget);
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
 
-    await tester.runAsync(() => LocaleSettings.setLocale(AppLocale.en));
-    await tester.pumpAndSettle();
-    for (final text in [
-      'Close Simultaneous Interpreter window?',
-      "Minimizing to the system tray keeps the main window's page and local services running. Other windows are unaffected. Exiting the app closes all windows and stops local services.",
-      "Don't ask again during this session",
-      'Minimize to the system tray when closing the main window',
-      'Cancel',
-      'Exit app',
-      'Minimize to tray',
-    ]) {
-      expect(find.text(text), findsOneWidget);
-    }
-    expect(find.text('关闭译员同传窗口？'), findsNothing);
-    expect(
-      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
-      isTrue,
-    );
+      await tester.runAsync(() => LocaleSettings.setLocale(AppLocale.en));
+      await tester.pumpAndSettle();
+      for (final text in [
+        'Close ${AppBranding.title} window?',
+        "Minimizing to the system tray keeps the main window's page and local services running. Other windows are unaffected. Exiting the app closes all windows and stops local services.",
+        "Don't ask again during this session",
+        'Minimize to the system tray when closing the main window',
+        'Cancel',
+        'Exit app',
+        'Minimize to tray',
+      ]) {
+        expect(find.text(text), findsOneWidget);
+      }
+      expect(find.text('关闭${AppBranding.title}窗口？'), findsNothing);
+      expect(
+        tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+        isTrue,
+      );
 
-    await tester.runAsync(() => LocaleSettings.setLocale(AppLocale.zhCn));
-    await tester.pumpAndSettle();
-    expect(find.text('关闭译员同传窗口？'), findsOneWidget);
-    expect(find.text('Cancel'), findsNothing);
+      await tester.runAsync(() => LocaleSettings.setLocale(AppLocale.zhCn));
+      await tester.pumpAndSettle();
+      expect(find.text('关闭${AppBranding.title}窗口？'), findsOneWidget);
+      expect(find.text('Cancel'), findsNothing);
 
-    await tester.runAsync(() => LocaleSettings.setLocale(AppLocale.en));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Minimize to tray'));
-    await tester.tap(find.text('Minimize to tray'));
-    await tester.pumpAndSettle();
-    expect(await decision, {'action': 'hide', 'skipConfirmation': true});
-  });
+      await tester.runAsync(() => LocaleSettings.setLocale(AppLocale.en));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Minimize to tray'));
+      await tester.tap(find.text('Minimize to tray'));
+      await tester.pumpAndSettle();
+      expect(await decision, {'action': 'hide', 'skipConfirmation': true});
+    },
+  );
 
   testWidgets('English dialog fits a small window and can be cancelled', (
     tester,
