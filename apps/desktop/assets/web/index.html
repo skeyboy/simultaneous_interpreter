@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="bridge.js" defer></script>
   <script src="app_update_smoke.js" defer></script>
+  <script src="app_update_demo.js" defer></script>
   <script src="shortcuts.js" defer></script>
   <script src="locales.g.js" defer></script>
   <script src="i18n.js" defer></script>
@@ -19,6 +20,19 @@
 <body><main>
   <h1 data-i18n="heading">Flutter ↔ Web bridge demo</h1>
   <p id="bridge-status" role="status" data-i18n="bridgeWaiting">Waiting for the bridge…</p>
+  <section id="app-update-demo" hidden>
+    <h2>应用更新手动测试 · Debug assets</h2>
+    <p>手动点击后开始下载。完成后自动打开安装向导，当前应用随后退出；请按向导完成安装。</p>
+    <p><label>安装包地址 <input id="app-update-url" style="width:100%" value="https://cdn.pnutsai.com/download/app/interpreter-pnuts.exe"></label></p>
+    <p><label>目标版本 <input id="app-update-version" value="2.3.7"></label></p>
+    <button id="app-update-download">下载并打开安装向导</button>
+    <button id="app-update-read">读取当前任务</button>
+    <button id="app-update-logs">打开日志窗口</button>
+    <progress id="app-update-progress" max="100" value="0" style="width:100%"></progress>
+    <p id="app-update-state" role="status">等待桥接就绪…</p>
+    <pre id="app-update-output">尚无更新任务</pre>
+    <details><summary>当前宿主版本与能力</summary><pre id="app-update-version-info"></pre></details>
+  </section>
   <section id="web-shortcut-demo" hidden>
     <h2 data-i18n="webShortcutHeading">Web-driven shortcuts · Debug</h2>
     <p data-i18n="webShortcutDescription">The Web sends the complete configuration on startup and after edits. The app binds keys and returns the matching action. Input focus pauses registration.</p>

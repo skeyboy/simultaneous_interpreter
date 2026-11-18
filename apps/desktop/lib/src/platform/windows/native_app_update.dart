@@ -260,12 +260,15 @@ class WindowsUpdatePlatform implements UpdatePlatform {
   }
 
   @override
-  Future<bool> isBusy() async =>
-      DesktopWebRuntime.updateMediaDocuments.isNotEmpty ||
-      await _invoke<bool>('busy') != false;
+  // A remembered microphone grant is not an active recording. Same-process
+  // WebViews/windows are released by the application's normal exit sequence.
+  Future<bool> isBusy() async => await _invoke<bool>('busy') != false;
   @override
-  Future<int?> availableBytes(Directory directory) =>
-      _invoke<int>('freeBytes', {'directory': directory.path});
+  Future<int?> availableBytes(Directory directory) async {
+    final bytes=await _invoke<int>('freeBytes', {'directory': directory.path});
+    AppLogger.instance.info('Update disk space',source:'update',data:{'availableBytes':bytes});
+    return bytes;
+  }
   @override
   Future<void> handoff({
     required File file,
@@ -278,9 +281,11 @@ class WindowsUpdatePlatform implements UpdatePlatform {
         'Direct updates require an installed application',
       );
     }
-    AppLogger.instance.info('Starting automatic installation',source:'update.install',data:{
-      'taskId':task['taskId'],'verifySignature':requireSignature,
-    });
+    AppLogger.instance.info(
+      'Starting automatic installation',
+      source: 'update.install',
+      data: {'taskId': task['taskId'], 'verifySignature': requireSignature},
+    );
     await _invoke<void>('handoff', {
       'path': file.path,
       'directory': directory.path,
@@ -289,24 +294,42 @@ class WindowsUpdatePlatform implements UpdatePlatform {
       'verifySignature': requireSignature,
       'taskId': task['taskId'],
     });
-    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    // Includes installer startup / a possible system elevation prompt.
+    final deadline = DateTime.now().add(const Duration(seconds: 60));
     try {
       while (DateTime.now().isBefore(deadline)) {
         if (await _invoke<bool>('handoffStatus') == true) {
-          AppLogger.instance.info('Update helper ready',source:'update.install',data:{'taskId':task['taskId']});
+          AppLogger.instance.info(
+            'Update helper ready',
+            source: 'update.install',
+            data: {'taskId': task['taskId']},
+          );
           return;
         }
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
       throw const UpdateFault(
         'HELPER_READY_TIMEOUT',
-        'Update helper did not become ready within 10 seconds',
+        'Installer did not start within 60 seconds',
         retryable: true,
       );
-    } catch (_) {
+    } catch (error) {
+      UpdateFault? startupFailure;
+      if (error is UpdateFault && error.code == 'HELPER_EXITED') {
+        final result = await installationResult(directory);
+        if (['failed', 'cancelled'].contains(result?['state']) &&
+            result?['code'] is String) {
+          startupFailure = UpdateFault(
+            result!['code'] as String,
+            'Installer startup failed; the current application was kept running',
+            retryable: true,
+          );
+        }
+      }
       try {
         await _invoke<void>('cancelHandoff');
       } catch (_) {}
+      if (startupFailure != null) throw startupFailure;
       rethrow;
     }
   }

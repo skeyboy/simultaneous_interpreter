@@ -23,6 +23,7 @@ Future<void> main() async {
     (Platform.resolvedExecutable, ['test'], '$root/modules/web_server'),
     (Platform.resolvedExecutable, ['test'], '$root/packages/app_update'),
     ('node', ['tool/test_app_update_client.cjs'], root),
+    ('node', ['tool/test_app_update_demo.cjs'], root),
     (flutter, ['test', '--no-pub'], '$root/modules/interpretation'),
     (flutter, ['test', '--no-pub'], '$root/modules/logging'),
     (flutter, ['test', '--no-pub'], '$root/modules/shortcuts'),
@@ -102,6 +103,7 @@ Future<void> main() async {
     for (final name in [
       'bridge.js',
       'app_update_smoke.js',
+      'app_update_demo.js',
       'app.js',
       'window_demo.js',
       'microphone_demo.js',

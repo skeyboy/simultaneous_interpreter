@@ -3,6 +3,8 @@ import 'package:interpreter_logging/logging.dart';
 import 'dart:io';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import 'platform/windows/native_shortcut_transport.dart';
 
 import 'package:interpreter_webview/interpreter_webview.dart';
@@ -49,6 +51,7 @@ class DesktopRuntime {
         configured.isEmpty &&
         await manifest.exists();
     if (!business &&
+        !(kDebugMode && const bool.fromEnvironment('USE_BUNDLED_DEMO')) &&
         folder == null &&
         configured.isEmpty &&
         (WebRuntimeHost.mode != 'debug' ||

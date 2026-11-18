@@ -53,7 +53,8 @@ abstract interface class UpdatePlatform {
   Future<bool> isBusy();
   Future<int?> availableBytes(Directory directory);
 
-  /// Establish a helper handoff. The helper must wait for the host to exit.
+  /// Start the visible installer. Return only after successful startup so the
+  /// host can exit; the helper then tracks installation independently.
   Future<void> handoff({
     required File file,
     required UpdateJson task,

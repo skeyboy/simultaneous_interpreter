@@ -52,6 +52,21 @@ void main() {
       ),
     );
   });
+  test(
+    'a previous microphone permission grant does not block installation',
+    () async {
+      final document = Object();
+      DesktopWebRuntime.updateMediaDocuments.add(document);
+      addTearDown(
+        () => DesktopWebRuntime.updateMediaDocuments.remove(document),
+      );
+      messenger.setMockMethodCallHandler(NativeAppUpdate.channel, (call) async {
+        expect(call.method, 'busy');
+        return false;
+      });
+      expect(await WindowsUpdatePlatform({}).isBusy(), false);
+    },
+  );
   test('helper readiness is polled asynchronously and signatures stay disabled by default', () async {
     var polls = 0;
     Object? handoff;
@@ -91,6 +106,7 @@ void main() {
         if (call.method == 'handoffStatus') {
           throw PlatformException(code: 'HELPER_EXITED', message: 'exit 2');
         }
+        if (call.method == 'installationStatus') return 'idle';
         if (call.method == 'cancelHandoff') {
           cancelled = true;
           return null;

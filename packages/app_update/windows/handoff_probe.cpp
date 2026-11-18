@@ -6,9 +6,10 @@
 #include <fstream>
 
 int wmain(int argc, wchar_t** argv) {
-  if (argc < 2 || argc > 4) return 64;
-  const bool lifecycle=argc==4;
-  const bool chunked=argc==3;
+  if (argc != 4) return 64;
+  const bool lifecycle=std::wstring(argv[2])==L"--lifecycle";
+  const bool chunked=std::wstring(argv[2])==L"--chunked";
+  const bool launch_failure=std::wstring(argv[2])==L"--launch-failure";
   std::filesystem::path test_directory;
   SECURITY_ATTRIBUTES security{sizeof(security), nullptr, TRUE};
   HANDLE input = nullptr, output = nullptr;
@@ -33,12 +34,13 @@ int wmain(int argc, wchar_t** argv) {
       nullptr,nullptr,&startup.StartupInfo,&child)){printf("CreateProcess error=%lu\n",::GetLastError());return 5;}
   ::DeleteProcThreadAttributeList(attributes);
   app_update::Handoff job;
-  if(lifecycle) {
+  {
     wchar_t temporary[MAX_PATH]{};::GetTempPathW(MAX_PATH,temporary);
     test_directory=std::filesystem::path(temporary)/(L"si-helper-lifecycle-"+std::to_wstring(::GetCurrentProcessId())+L"-"+std::to_wstring(::GetTickCount64()));
     std::filesystem::create_directory(test_directory);
     const auto package=test_directory/L"setup.exe", restart=test_directory/L"app.exe";
     if(!::CopyFileW(argv[3],package.c_str(),TRUE) || !::CopyFileW(argv[3],restart.c_str(),TRUE))return 8;
+    if(launch_failure){std::ofstream invalid(package,std::ios::binary|std::ios::trunc);invalid<<"invalid exe";}
     wcscpy_s(job.package,package.c_str());wcscpy_s(job.restart,restart.c_str());wcscpy_s(job.directory,test_directory.c_str());
     HANDLE package_handle=::CreateFileW(package.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
     if(package_handle==INVALID_HANDLE_VALUE)return 9;
@@ -62,7 +64,17 @@ int wmain(int argc, wchar_t** argv) {
   printf("ready_status=%lu helper_exit=%lu elapsed_ms=%llu sent=%lu expected=%zu\n",status,exit_code,
     ::GetTickCount64()-started,written,sizeof(job));
   bool completed=status==WAIT_OBJECT_0;
-  if(lifecycle && completed) {
+  if(launch_failure) {
+    std::ifstream result_file(test_directory/L"result.json");
+    const std::string result((std::istreambuf_iterator<char>(result_file)),{});
+    completed=status==WAIT_OBJECT_0+1 && exit_code==27 &&
+      result.find("INSTALLER_LAUNCH_FAILED")!=std::string::npos &&
+      ::WaitForSingleObject(parent,0)==WAIT_TIMEOUT;
+    printf("installer startup failure keeps parent alive: %s\n",completed?"passed":"failed");
+  } else if(lifecycle && completed) {
+    // The installer must have started while the parent is still alive.
+    for(int attempt=0;attempt<50 && !std::filesystem::exists(test_directory/L"installer.args.txt");attempt++)::Sleep(50);
+    const bool installer_before_exit=std::filesystem::exists(test_directory/L"installer.args.txt");
     ::SetEvent(parent); // Stand in for the production parent-process exit.
     completed=::WaitForSingleObject(child.hProcess,10000)==WAIT_OBJECT_0;
     for(int attempt=0;attempt<50 && !std::filesystem::exists(test_directory/L"restarted.txt");attempt++)::Sleep(100);
@@ -70,9 +82,11 @@ int wmain(int argc, wchar_t** argv) {
     const std::string installer_arguments((std::istreambuf_iterator<char>(arguments_file)),{});
     std::ifstream result_file(test_directory/L"result.json");
     const std::string result((std::istreambuf_iterator<char>(result_file)),{});
-    completed=completed && std::filesystem::exists(test_directory/L"restarted.txt") &&
-      installer_arguments.find("/SILENT")!=std::string::npos && result.find("completed")!=std::string::npos;
-    printf("unsigned fixture automatic install/restart: %s\n",completed?"passed":"failed");
+    completed=completed && installer_before_exit && std::filesystem::exists(test_directory/L"restarted.txt") &&
+      !std::filesystem::exists(test_directory/L"setup.exe") &&
+      installer_arguments.find("/SILENT")==std::string::npos &&
+      installer_arguments.find("/VERYSILENT")==std::string::npos && result.find("completed")!=std::string::npos;
+    printf("visible installer before app exit / restart: %s\n",completed?"passed":"failed");
   } else {
     // Stop the handshake-only probe before the real parent exits; no installer runs.
     ::TerminateProcess(child.hProcess,0);::WaitForSingleObject(child.hProcess,5000);

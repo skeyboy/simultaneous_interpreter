@@ -34,6 +34,8 @@ class AppUpdateService {
   bool _stopRequested = false;
   bool _closing = false;
   Timer? _installRetry;
+  Timer? _cleanupRetry;
+  int _cleanupAttempts = 0;
   final Map<String, UpdateJson> _operations = {};
   DateTime _lastProgress = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastCheckpoint = DateTime.fromMillisecondsSinceEpoch(0);
@@ -67,6 +69,7 @@ class AppUpdateService {
         platform.info['buildNumber'] as int? ??
         0;
     final saved = await store.read();
+    await _cleanupCompletedDirectories();
     if (saved == null) return;
     _highestSequence = max(
       _highestSequence,
@@ -100,6 +103,19 @@ class AppUpdateService {
         );
       }
       final state = _task!['state'];
+      final completedOutcome = await platform.installationResult(_directory);
+      if (completedOutcome?['state'] == 'completed' &&
+          ![
+            'preparingInstall',
+            'installerLaunched',
+            'awaitingRestart',
+          ].contains(state)) {
+        await _state(
+          state == 'installed' ? 'installed' : 'installationCompleted',
+        );
+        await _cleanupCurrentPackage();
+        return;
+      }
       if ([
         'preparingInstall',
         'installerLaunched',
@@ -112,6 +128,10 @@ class AppUpdateService {
             platform.info['buildNumber'] == release.data['buildNumber'];
         if (installed) {
           await _state('installed');
+        } else if (outcome?['state'] == 'completed') {
+          // A Web version label is not necessarily the installer's native build.
+          // Preserve the completed result without leaving a permanently active task.
+          await _state('installationCompleted');
         } else if (outcome?['state'] == 'cancelled') {
           await _verify();
           await _state(
@@ -156,6 +176,13 @@ class AppUpdateService {
     } on UpdateFault catch (fault) {
       await _state('failed', error: fault);
     }
+    if ([
+      'installed',
+      'installationCompleted',
+      'awaitingRestart',
+    ].contains(_task?['state'])) {
+      await _cleanupCurrentPackage();
+    }
   }
 
   Future<Object?> call(Object? input, {required bool canControl}) {
@@ -197,7 +224,13 @@ class AppUpdateService {
               'INVALID_REQUEST',
               'operationId reused for a different request',
             );
-          completer.complete(previous['result']);
+          final previousResult = previous['result'];
+          completer.complete(
+            previousResult is Map &&
+                    previousResult['taskId'] == _task?['taskId']
+                ? snapshot
+                : previousResult,
+          );
           return;
         }
         if (action == 'download') {
@@ -331,30 +364,77 @@ class AppUpdateService {
     }
     final url = trust.validateUrl(updateString(data, 'url'));
     final version = normalizeUpdateVersion(updateString(data, 'key', max: 128));
-    final previousError = _task?['error'];
-    if (trust.allowUnsignedReleases &&
-        _task?['key'] == version &&
-        _release?.unsigned == true &&
-        _task?['state'] == 'failed' &&
-        previousError is Map &&
+    final identity = sha256
+        .convert(utf8.encode('${url.origin}${url.path}'))
+        .toString();
+    if (_task?['key'] == version &&
+        _task?['downloadIdentity'] == identity &&
         [
-          'INSTALLER_LAUNCH_FAILED',
-          'HELPER_READY_TIMEOUT',
-          'HELPER_EXITED',
-          'HELPER_WAIT_FAILED',
-          'INSTALLER_BUSY',
-        ].contains(previousError['code']) &&
-        await _package.exists()) {
-      await _state('readyToInstall');
-      _scheduleInstall(Duration.zero);
+          'installed',
+          'installationCompleted',
+          'awaitingRestart',
+        ].contains(_task?['state'])) {
+      await _cleanupCurrentPackage();
       return;
     }
     if (trust.allowUnsignedReleases &&
-        _task != null &&
-        _release?.unsigned == true &&
-        _task!['key'] == version &&
-        !['failed', 'cancelled', 'installed'].contains(_task!['state']))
-      return;
+        data['signedManifest'] == null &&
+        _task != null) {
+      if ([
+        'preparingInstall',
+        'installerLaunched',
+        'awaitingRestart',
+      ].contains(_task!['state'])) {
+        final outcome = await platform.installationResult(_directory);
+        if ((_task!['state'] == 'preparingInstall' && _worker != null) ||
+            outcome?['state'] == 'active' ||
+            outcome?['state'] == 'awaitingRestart')
+          return;
+        await _state(
+          outcome?['state'] == 'completed' ? 'installationCompleted' : 'failed',
+        );
+        if (outcome?['state'] == 'completed') {
+          await _cleanupCurrentPackage();
+          if (_task?['key'] == version &&
+              (_task?['downloadIdentity'] == identity ||
+                  (_task?['downloadIdentity'] == null &&
+                      _task?['fileName'] == url.pathSegments.last)))
+            return;
+        }
+      }
+      final sameFile =
+          _task!['downloadIdentity'] == identity ||
+          (_task!['downloadIdentity'] == null &&
+              _task!['fileName'] == url.pathSegments.last);
+      final sameTarget =
+          _task!['key'] == version && sameFile && _release?.unsigned == true;
+      if (sameTarget &&
+          ['queued', 'downloading', 'verifying'].contains(_task!['state']))
+        return;
+      if (sameTarget &&
+          ![
+            'cancelled',
+            'installed',
+            'installationCompleted',
+          ].contains(_task!['state'])) {
+        await _stopWorker();
+        _url = url;
+        _task!['downloadIdentity'] = identity;
+        if (await _package.exists()) {
+          await _state('readyToInstall');
+          _scheduleInstall(Duration.zero);
+        } else {
+          await _refreshRelease();
+          await _state('queued');
+          _beginDownload();
+        }
+        return;
+      }
+      // Legacy Web callers have no cancel/replace UI. A new download request
+      // supersedes an unhanded old task; stop its worker before switching files.
+      await _stopWorker();
+      await _state('cancelled');
+    }
     final release =
         data['signedManifest'] == null && trust.allowUnsignedReleases
         ? await UpdateManifest.fromUrl(
@@ -389,7 +469,12 @@ class AppUpdateService {
       );
     }
     if (_task != null &&
-        !['cancelled', 'failed', 'installed'].contains(_task!['state'])) {
+        ![
+          'cancelled',
+          'failed',
+          'installed',
+          'installationCompleted',
+        ].contains(_task!['state'])) {
       throw const UpdateFault(
         'TASK_CONFLICT',
         'Cancel the existing update task before selecting another release',
@@ -398,11 +483,12 @@ class AppUpdateService {
     await _stopWorker();
     await store.directory.create(recursive: true);
     final available = await platform.availableBytes(store.directory);
-    if (available != null &&
-        available < (release.data['sizeBytes'] as int) * 4 + 64 * 1024 * 1024) {
-      throw const UpdateFault(
+    final requiredBytes =
+        (release.data['sizeBytes'] as int) * 4 + 64 * 1024 * 1024;
+    if (available != null && available < requiredBytes) {
+      throw UpdateFault(
         'DISK_SPACE_INSUFFICIENT',
-        'Insufficient space for download and installation',
+        'Insufficient space for download and installation: availableBytes=$available, requiredBytes=$requiredBytes',
         retryable: true,
       );
     }
@@ -417,6 +503,7 @@ class AppUpdateService {
       ).join(),
       'releaseId': release.data['releaseId'],
       'key': version,
+      'downloadIdentity': identity,
       'fileName':
           url.pathSegments.isNotEmpty &&
               RegExp(r'^[a-zA-Z0-9_. -]{1,160}$')
@@ -438,6 +525,76 @@ class AppUpdateService {
 
   Directory get _directory =>
       Directory('${store.directory.path}/${_task!['taskId']}');
+
+  /// Successful installation consumes the package. Keep the small result/log
+  /// records so future Web checks do not mistake a leftover file for a new task.
+  Future<bool> _cleanupDirectory(Directory directory) async {
+    if (await FileSystemEntity.type(directory.path, followLinks: false) !=
+        FileSystemEntityType.directory)
+      return true;
+    var complete = true;
+    await for (final entry in directory.list(followLinks: false)) {
+      if (await FileSystemEntity.type(entry.path, followLinks: false) !=
+          FileSystemEntityType.file)
+        continue;
+      final name = entry.uri.pathSegments.last.toLowerCase();
+      if (!(name.endsWith('.exe') || name.endsWith('.part'))) continue;
+      try {
+        await File(entry.path).delete();
+      } on FileSystemException {
+        complete = false;
+      }
+    }
+    return complete;
+  }
+
+  Future<void> _cleanupCurrentPackage() async {
+    final task = _task;
+    if (task == null) return;
+    final directory = _directory;
+    try {
+      final outcome = await platform.installationResult(directory);
+      if (outcome?['state'] == 'active') return;
+      final complete = await _cleanupDirectory(directory);
+      if (!identical(task, _task)) return;
+      task['cleanupPending'] = !complete;
+      if (complete)
+        task['packageCleanedAt'] = DateTime.now().toUtc().toIso8601String();
+      await _save();
+      if (!complete && !_closing && !_closed && _cleanupAttempts++ < 3) {
+        _cleanupRetry?.cancel();
+        _cleanupRetry = Timer(const Duration(seconds: 5), () {
+          if (identical(task, _task)) unawaited(_cleanupCurrentPackage());
+        });
+      }
+    } on FileSystemException {
+      if (!identical(task, _task)) return;
+      task['cleanupPending'] = true;
+      await _save();
+    }
+  }
+
+  Future<void> _cleanupCompletedDirectories() async {
+    if (!await store.directory.exists()) return;
+    await for (final entry in store.directory.list(followLinks: false)) {
+      if (await FileSystemEntity.type(entry.path, followLinks: false) !=
+              FileSystemEntityType.directory ||
+          !RegExp(r'^[a-f0-9]{32}$')
+              .hasMatch(entry.uri.pathSegments.where((s) => s.isNotEmpty).last))
+        continue;
+      try {
+        final outcome = await platform.installationResult(
+          Directory(entry.path),
+        );
+        if (['completed', 'awaitingRestart'].contains(outcome?['state'])) {
+          await _cleanupDirectory(Directory(entry.path));
+        }
+      } on FileSystemException {
+        /* Locked files are retried on next startup. */
+      }
+    }
+  }
+
   String get _fileName {
     final name = _task?['fileName'] as String? ?? 'setup.exe';
     if (!RegExp(r'^[a-zA-Z0-9_][a-zA-Z0-9_. -]{0,159}$').hasMatch(name)) {
@@ -700,6 +857,7 @@ class AppUpdateService {
     // Signed URL credentials are intentionally not persisted.
   });
   Future<void> _stopWorker() async {
+    _cleanupRetry?.cancel();
     _installRetry?.cancel();
     _stopRequested = true;
     _download?.abort();
@@ -708,6 +866,7 @@ class AppUpdateService {
   }
 
   Future<void> close() async {
+    _cleanupRetry?.cancel();
     _closing = true;
     _installRetry?.cancel();
     await _commands;

@@ -678,4 +678,119 @@ void main() {
     );
     expect(f.platform.handoffs, 0);
   });
+
+  Future<void> useUrlMode() async {
+    await f.service.close();
+    f.trust = UpdateTrust(
+      publicKeys: {},
+      downloadHosts: {'127.0.0.1'},
+      allowLoopbackHttpForTests: true,
+      allowUnsignedReleases: true,
+    );
+    f.service = f.createService();
+    await f.service.start();
+  }
+
+  test(
+    'a new URL-only version replaces a paused old task without TASK_CONFLICT',
+    () async {
+      await useUrlMode();
+      final old = updateObject(
+        await f.service.call({'url': f.url, 'key': '2.3.2'}, canControl: true),
+      );
+      await f.service.call({
+        'action': 'pause',
+        'taskId': old['taskId'],
+      }, canControl: true);
+      final next = updateObject(
+        await f.service.call({'url': f.url, 'key': '2.3.3'}, canControl: true),
+      );
+      expect(next['taskId'], isNot(old['taskId']));
+      expect(next['key'], '2.3.3');
+      await f.state('readyToInstall');
+    },
+  );
+  test('same URL-only version resumes a persisted paused task from a plain Web download request', () async {
+    await useUrlMode();
+    final old = updateObject(
+      await f.service.call({'url': f.url, 'key': '2.3.2'}, canControl: true),
+    );
+    await f.service.call({
+      'action': 'pause',
+      'taskId': old['taskId'],
+    }, canControl: true);
+    await f.service.close();
+    f.service = f.createService();
+    await f.service.start();
+    final resumed = updateObject(
+      await f.service.call({'url': f.url, 'key': '2.3.2'}, canControl: true),
+    );
+    expect(resumed['taskId'], old['taskId']);
+    await f.state('readyToInstall');
+  });
+  test('a completed installer with a different Web/native version cannot keep blocking updates', () async {
+    await useUrlMode();
+    f.platform.busy = false;
+    await f.service.call({'url': f.url, 'key': '2.3.2'}, canControl: true);
+    await f.state('installerLaunched');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await f.service.close();
+    f.platform.outcome = {'state': 'completed', 'code': 'OK'};
+    f.service = f.createService();
+    await f.service.start();
+    expect(f.service.snapshot!['state'], 'installationCompleted');
+    f.platform.busy = true;
+    await f.service.call({'url': f.url, 'key': '2.3.3'}, canControl: true);
+    await f.state('readyToInstall');
+    expect(f.service.snapshot!['key'], '2.3.3');
+  });
+
+  test('successful install removes payloads, preserves diagnostics and deduplicates the same Web request', () async {
+    await useUrlMode();
+    f.platform.busy = false;
+    final request = {'url': f.url, 'key': '2.3.7'};
+    await f.service.call(request, canControl: true);
+    await f.state('installerLaunched');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await f.service.close();
+    final task = f.service.snapshot!;
+    final directory = Directory('${f.directory.path}/${task['taskId']}');
+    await File('${directory.path}/update_helper.exe').writeAsString('helper');
+    await File('${directory.path}/setup.exe.part').writeAsString('partial');
+    await File('${directory.path}/install.log').writeAsString('success');
+    await File('${directory.path}/result.json')
+        .writeAsString('{"state":"completed","code":"OK"}');
+    f.platform.outcome = {'state': 'completed', 'code': 'OK'};
+    f.service = f.createService();
+    await f.service.start();
+    expect(f.service.snapshot!['state'], 'installationCompleted');
+    for (final name in ['setup.exe', 'setup.exe.part', 'update_helper.exe']) {
+      expect(await File('${directory.path}/$name').exists(), false);
+    }
+    expect(await File('${directory.path}/install.log').exists(), true);
+    expect(await File('${directory.path}/result.json').exists(), true);
+    final requests = f.ranges.length;
+    await f.service.call(request, canControl: true);
+    expect(f.ranges.length, requests);
+    expect(f.platform.handoffs, 1);
+    expect(f.service.snapshot!['cleanupPending'], false);
+  });
+
+  test('cancelled installation retains the file for retry and performs no success cleanup', () async {
+    await useUrlMode();
+    f.platform.busy = false;
+    await f.service.call({'url': f.url, 'key': '2.3.7'}, canControl: true);
+    await f.state('installerLaunched');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await f.service.close();
+    final task = f.service.snapshot!;
+    f.platform.outcome = {'state': 'cancelled', 'code': 'INSTALL_CANCELLED'};
+    f.service = f.createService();
+    await f.service.start();
+    expect(
+      await File('${f.directory.path}/${task['taskId']}/setup.exe').exists(),
+      true,
+    );
+    expect(f.service.snapshot!['state'], 'readyToInstall');
+  });
 }

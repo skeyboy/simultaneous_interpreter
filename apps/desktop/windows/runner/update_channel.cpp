@@ -222,10 +222,7 @@ void FlutterWindow::ConfigureUpdateChannel() {
       result->Success(); return;
     }
     if (method == "busy") {
-      const bool busy = app_update::HasOtherAppInstance(app_update::ExecutablePath(), ::GetCurrentProcessId()) ||
-          std::any_of(children_.begin(), children_.end(), [](const auto& child) {
-        return child->GetHandle() && !child->log_viewer_;
-      });
+      const bool busy = app_update::HasOtherAppInstance(app_update::ExecutablePath(), ::GetCurrentProcessId());
       result->Success(EncodableValue(busy)); return;
     }
     if (method == "exit") {
@@ -250,9 +247,6 @@ void FlutterWindow::ConfigureUpdateChannel() {
     }
     if (method == "handoff") {
       if (update_handoff_ || pending_update_handoff_) { result->Error("INSTALLER_BUSY", "An update handoff is already in progress"); return; }
-      if (std::any_of(children_.begin(), children_.end(), [](const auto& child) { return child->GetHandle() && !child->log_viewer_; })) {
-        result->Error("APP_BUSY", "Close other business windows before installing"); return;
-      }
       auto pending = std::make_unique<PendingUpdateHandoff>();
       std::string failure;
       if (Handoff(*data, *pending, failure)) {
