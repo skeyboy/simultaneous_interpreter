@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:cryptography/cryptography.dart';
@@ -80,6 +81,7 @@ class Fixture {
   String rangeMode = 'full';
   String fileName = 'setup.exe';
   final ranges = <String?>[];
+  Completer<void>? holdDownload;
   Future<void> start() async {
     directory = await Directory.systemTemp.createTemp('app-update-test-');
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -95,6 +97,20 @@ class Fixture {
       } else {
         request.response.headers.set(HttpHeaders.etagHeader, '"immutable"');
         final range = request.headers.value(HttpHeaders.rangeHeader);
+        if (range == null && holdDownload != null) {
+          try {
+            request.response.bufferOutput = false;
+            request.response.contentLength = bytes.length;
+            request.response.add(bytes.take(10).toList());
+            await request.response.flush();
+            await holdDownload!.future;
+            request.response.add(bytes.sublist(10));
+            await request.response.close();
+          } on IOException {
+            // The crash test intentionally terminates the receiving process.
+          }
+          return;
+        }
         if (range != null && rangeMode == 'rejectOnce') {
           request.response.statusCode = 416;
         } else if (range != null && ['resume', 'invalid'].contains(rangeMode)) {
@@ -202,6 +218,171 @@ void main() {
   tearDown(() async {
     await f.close();
   });
+
+  test('killed process resumes its real HTTP partial with the original operation ID and installs', () async {
+    await f.service.close();
+    f.trust = UpdateTrust(
+      publicKeys: {},
+      downloadHosts: {'127.0.0.1'},
+      allowUnsignedReleases: true,
+      allowLoopbackHttpForTests: true,
+    );
+    f.holdDownload = Completer<void>();
+    f.rangeMode = 'resume';
+    final config = (await Isolate.packageConfig)!.toFilePath();
+    final child = await Process.start(Platform.resolvedExecutable, [
+      '--packages=$config',
+      File('test/support/crash_download_worker.dart').absolute.path,
+      f.directory.path,
+      f.url,
+    ]);
+    final errors = child.stderr.transform(utf8.decoder).join();
+    final lines = <String>[];
+    try {
+      await child.stdout
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .map((line) {
+            lines.add(line);
+            return line;
+          })
+          .firstWhere((line) => line == 'checkpoint')
+          .timeout(
+            const Duration(seconds: 45),
+            onTimeout: () => throw StateError(
+              'Worker checkpoint missing: $lines; HTTP ranges=${f.ranges}',
+            ),
+          );
+      expect(child.kill(ProcessSignal.sigkill), true);
+      await child.exitCode;
+      expect(await errors, isEmpty);
+      final persisted = jsonDecode(
+        await File('${f.directory.path}/state.json').readAsString(),
+      ) as Map;
+      expect(persisted['task']['state'], 'downloading');
+      final taskId = persisted['task']['taskId'];
+      final partial = File('${f.directory.path}/$taskId/setup.exe.part');
+      expect(await partial.length(), 10);
+      f.holdDownload!.complete();
+      f.service = f.createService();
+      await f.service.start();
+      expect(f.service.snapshot!['state'], 'paused');
+      await f.service.call({
+        'url': f.url,
+        'key': '2.3.2',
+        'operationId': 'forced-download',
+      }, canControl: true);
+      await f.state('readyToInstall');
+      expect(f.service.snapshot!['taskId'], taskId);
+      expect(f.ranges, [null, 'bytes=10-']);
+      expect(
+        await File('${partial.parent.path}/setup.exe').readAsBytes(),
+        f.bytes,
+      );
+      f.platform.busy = false;
+      await f.state('installerLaunched');
+      expect(f.platform.handoffs, 1);
+    } finally {
+      child.kill();
+      await child.exitCode;
+      if (!f.holdDownload!.isCompleted) f.holdDownload!.complete();
+    }
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  for (final unsigned in [true, false]) {
+    for (final reuseOperation in [true, false]) {
+      test(
+        'restart resumes ${unsigned ? 'URL' : 'signed'} task with ${reuseOperation ? 'replayed' : 'new'} operation',
+        () async {
+          if (unsigned) {
+            await f.service.close();
+            f.trust = UpdateTrust(
+              publicKeys: {},
+              downloadHosts: {'127.0.0.1'},
+              allowUnsignedReleases: true,
+              allowLoopbackHttpForTests: true,
+            );
+            f.service = f.createService();
+            await f.service.start();
+          }
+          final request = <String, Object?>{
+            'url': f.url,
+            'key': '1.1.0',
+            'operationId': 'download-click',
+            if (!unsigned) 'signedManifest': await f.manifest(),
+          };
+          final task = updateObject(
+            await f.service.call(request, canControl: true),
+          );
+          await f.service.call({
+            'action': 'pause',
+            'taskId': task['taskId'],
+          }, canControl: true);
+          await f.service.close();
+          final partial = File(
+            '${f.directory.path}/${task['taskId']}/setup.exe.part',
+          );
+          await partial.parent.create(recursive: true);
+          await partial.writeAsBytes(f.bytes.take(10).toList(), flush: true);
+          // Reproduce a process dying after a checkpoint with stale UI counters.
+          final stateFile = File('${f.directory.path}/state.json');
+          final saved = jsonDecode(await stateFile.readAsString()) as Map;
+          saved['task']['state'] = 'downloading';
+          saved['task']['downloadedBytes'] = 999;
+          saved['task']['progress'] = 88.0;
+          saved['task']['bytesPerSecond'] = 123;
+          saved['etag'] = '"immutable"';
+          await stateFile.writeAsString(jsonEncode(saved), flush: true);
+          f.service = f.createService();
+          await f.service.start();
+          expect(f.service.snapshot!['state'], 'paused');
+          expect(f.service.snapshot!['downloadedBytes'], 10);
+          final before = f.ranges.length;
+          f.rangeMode = 'resume';
+          final resumed = updateObject(
+            await f.service.call({
+              ...request,
+              if (!reuseOperation) 'operationId': 'retry-click',
+            }, canControl: true),
+          );
+          expect(resumed['taskId'], task['taskId']);
+          expect(resumed['state'], isNot('paused'));
+          final ready = await f.state('readyToInstall');
+          expect(ready['progress'], 100);
+          expect(f.ranges.skip(before), contains('bytes=10-'));
+          expect(
+            await File('${partial.parent.path}/setup.exe').readAsBytes(),
+            f.bytes,
+          );
+        },
+      );
+    }
+  }
+
+  test(
+    'startup recalculates paused progress from the surviving partial file',
+    () async {
+      final task = await f.download();
+      await f.service.call({
+        'action': 'pause',
+        'taskId': task['taskId'],
+      }, canControl: true);
+      await f.service.close();
+      final partial = File(
+        '${f.directory.path}/${task['taskId']}/setup.exe.part',
+      );
+      await partial.parent.create(recursive: true);
+      await partial.writeAsBytes(f.bytes.take(10).toList(), flush: true);
+      f.service = f.createService();
+      await f.service.start();
+      expect(
+        f.service.snapshot!['progress'],
+        closeTo(1000 / f.bytes.length, .0001),
+      );
+      expect(f.service.snapshot!['bytesPerSecond'], isNull);
+      expect(f.service.snapshot!['etaSeconds'], isNull);
+    },
+  );
 
   test('download automatically verifies, installs and restarts without a Web install command', () async {
     f.platform.busy = false;

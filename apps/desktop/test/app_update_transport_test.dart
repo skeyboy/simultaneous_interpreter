@@ -15,6 +15,33 @@ void main() {
     messenger.setMockMethodCallHandler(NativeAppUpdate.channel, null);
     DesktopWebRuntime.contentUri = null;
   });
+  test('replayed download immediately publishes the current progress to the new document', () async {
+    messenger.setMockMethodCallHandler(
+      NativeAppUpdate.channel,
+      (call) async => {
+        'taskId': 'existing',
+        'state': 'downloading',
+        'progress': 37.0,
+        'revision': 8,
+        'key': '2.3.2',
+      },
+    );
+    final messages = <String, dynamic>{};
+    final bridge = NativeAppUpdate();
+    bridge.setSession(
+      WebBridgeSession(({required key, dynamic data}) async {
+        messages[key] = data;
+        return null;
+      }),
+    );
+    await bridge.update({
+      'url': 'https://cdn.pnutsai.com/setup.exe',
+      'key': '2.3.2',
+    });
+    expect(messages['appUpdateStatus']['taskId'], 'existing');
+    expect(messages['apkDownloadProgress']['progress'], 37.0);
+    expect(messages['apkDownloadProgress']['revision'], 8);
+  });
   test('HTTP test page forwards the existing url/key request without an update origin whitelist', () async {
     DesktopWebRuntime.contentUri = Uri.parse(
       'http://192.168.0.15:8081/interpreter',

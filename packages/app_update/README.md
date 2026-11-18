@@ -60,7 +60,7 @@ window.addEventListener('receiveFlutter', event => {
 
 下载进度最多每 250 ms 推送一次，状态变化立即发送。原生 handler 快速受理并返回 Promise，下载和安装在后台执行，避免 15 秒 Bridge 超时。URL-only 请求通过 HTTP HEAD 获取总大小用于进度展示，服务端须支持 HEAD 并返回文件大小。网络错误、HTTP 错误会返回明确错误码，不再伪装成来源或签名配置错误。
 
-宿主也注入 window.interpreterAppUpdate，支持 download({url,key})、getState、subscribe、pause、resume、cancel。新文档先订阅再读取快照，按 taskId/revision 丢弃旧事件。页面刷新不取消原生下载；进程中断后的部分下载恢复 paused，需要提供新 URL 再 resume。
+宿主也注入 window.interpreterAppUpdate，支持 download({url,key})、getState、subscribe、pause、resume、cancel。新文档先订阅再读取快照，按 taskId/revision 丢弃旧事件。页面刷新不取消原生下载；进程中断后的部分下载恢复 paused，需要重新提供有效 URL，可再次发送相同 url/key 的 download 或显式 resume。
 
 安装器取消、启动失败或不支持的文件格式不会自动循环重试。旧 install 接口保留为主动重试，defer 返回 AUTO_INSTALL_ENABLED。
 
@@ -129,3 +129,11 @@ Debug assets 页顶部提供手动更新面板：内置测试页不会自动下�
 重启后的任务为 installationCompleted（Web 版本与当前 Debug 原生版本区分），cleanupPending=false，且有 packageCleanedAt。任务目录仅剩 install.log 与 result.json，下载 EXE、分片和 helper 均已删除。用户再次点击同一 URL / 2.3.7，返回同一个完成任务，没有再次下载或启动安装器。旧成功任务目录也只保留日志及结果。
 
 本地验证报告：C:/si-app-update-1117/build/asset-update-cleanup-verified-1118.json；持续日志：C:/si-app-update-1117/build/asset-update-test-1118.jsonl。自动测试：34 项模块测试、5 项桥接测试、5 项原生测试及手动测试页协议检查通过，静态分析和 ARM64 Debug 构建通过。
+
+## 强制重启后的下载恢复修复（2026-11-18）
+
+暂停/失败的当前任务再次收到 download 或 resume 时，即使 operationId 与原请求相同，也会重新启动下载，不再只返回历史结果；相同请求仍复用 taskId。严格签名模式下，同一发布的暂停/失败任务也可通过重新提供合法发布信息恢复。仍在运行或已经完成的请求保持去重。
+
+启动和恢复时以磁盘 .part 文件长度重新计算字节数与百分比，清空旧速率与 ETA；桥接受理请求后立即推送任务快照。有可靠 ETag 且服务端支持 Range 时续传，服务端返回 200 时覆盖重下。短期 URL 不落盘，重启后由网页重新提供有效 URL。
+
+回归包含真实子进程下载后强制终止，再以原 operationId 恢复，验证 Range: bytes=10-、文件内容一致及模拟安装交接。40 项模块测试、6 项桥接测试及相关静态分析通过。详细根因、下载位置与复测步骤见[下载恢复排查记录](../../docs/update-resume-investigation.md)。

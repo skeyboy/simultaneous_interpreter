@@ -168,9 +168,7 @@ class AppUpdateService {
           await _save();
         }
       } else if (['queued', 'downloading', 'paused'].contains(state)) {
-        _task!['downloadedBytes'] = await _part.exists()
-            ? await _part.length()
-            : 0;
+        await _syncPartialProgress();
         await _state('paused');
       }
     } on UpdateFault catch (fault) {
@@ -225,13 +223,20 @@ class AppUpdateService {
               'operationId reused for a different request',
             );
           final previousResult = previous['result'];
-          completer.complete(
-            previousResult is Map &&
-                    previousResult['taskId'] == _task?['taskId']
-                ? snapshot
-                : previousResult,
-          );
-          return;
+          final restartDownload =
+              ['download', 'resume'].contains(action) &&
+              previousResult is Map &&
+              previousResult['taskId'] == _task?['taskId'] &&
+              ['paused', 'failed'].contains(_task?['state']);
+          if (!restartDownload) {
+            completer.complete(
+              previousResult is Map &&
+                      previousResult['taskId'] == _task?['taskId']
+                  ? snapshot
+                  : previousResult,
+            );
+            return;
+          }
         }
         if (action == 'download') {
           await _create(data);
@@ -261,18 +266,16 @@ class AppUpdateService {
             case 'resume':
               if (!['paused', 'failed'].contains(state))
                 throw const UpdateFault('INVALID_STATE', 'Task cannot resume');
-              await _stopWorker();
-              await _refreshRelease();
-              if (data['url'] != null)
-                _url = trust.validateUrl(updateString(data, 'url'));
-              if (_url == null)
+              final resumeUrl = data['url'] == null
+                  ? _url
+                  : trust.validateUrl(updateString(data, 'url'));
+              if (resumeUrl == null)
                 throw const UpdateFault(
                   'DOWNLOAD_URL_EXPIRED',
                   'Supply a refreshed download URL',
                   retryable: true,
                 );
-              await _state('queued');
-              _beginDownload();
+              await _resumeDownload(resumeUrl);
             case 'cancel':
               await _stopWorker();
               await _state('cancelled');
@@ -417,17 +420,8 @@ class AppUpdateService {
             'installed',
             'installationCompleted',
           ].contains(_task!['state'])) {
-        await _stopWorker();
-        _url = url;
         _task!['downloadIdentity'] = identity;
-        if (await _package.exists()) {
-          await _state('readyToInstall');
-          _scheduleInstall(Duration.zero);
-        } else {
-          await _refreshRelease();
-          await _state('queued');
-          _beginDownload();
-        }
+        await _resumeDownload(url);
         return;
       }
       // Legacy Web callers have no cancel/replace UI. A new download request
@@ -458,6 +452,12 @@ class AppUpdateService {
         _task != null &&
         _task!['releaseId'] == release.data['releaseId'] &&
         _task!['sha256'] == release.data['sha256'];
+    if (sameRelease && ['paused', 'failed'].contains(_task!['state'])) {
+      // Use freshly verified metadata (including a renewed manifest expiry).
+      _release = release;
+      await _resumeDownload(url);
+      return;
+    }
     if (sameRelease && !['cancelled', 'installed'].contains(_task!['state']))
       return;
     final sequence = release.data['releaseSequence'] as int;
@@ -614,6 +614,32 @@ class AppUpdateService {
       trust,
       platform.info,
     );
+  }
+
+  Future<void> _syncPartialProgress() async {
+    final bytes = await _part.exists() ? await _part.length() : 0;
+    final size = _release!.size;
+    _task!['downloadedBytes'] = min(bytes, size);
+    _task!['progress'] = size == 0 ? 0.0 : min(bytes, size) * 100 / size;
+    _task!['bytesPerSecond'] = null;
+    _task!['etaSeconds'] = null;
+    _lastProgress = DateTime.fromMillisecondsSinceEpoch(0);
+    _lastCheckpoint = DateTime.fromMillisecondsSinceEpoch(0);
+  }
+
+  Future<void> _resumeDownload(Uri url) async {
+    await _stopWorker();
+    await _refreshRelease();
+    _url = url;
+    if (await _package.exists()) {
+      await _verify();
+      await _state('readyToInstall');
+      _scheduleInstall(Duration.zero);
+    } else {
+      await _syncPartialProgress();
+      await _state('queued');
+      _beginDownload();
+    }
   }
 
   void _beginDownload() {

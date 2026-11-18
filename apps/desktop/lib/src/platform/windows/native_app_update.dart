@@ -57,6 +57,11 @@ class NativeAppUpdate {
       if (data['action'] == 'subscribe') _subscribed = true;
       if (data['action'] == 'unsubscribe') _subscribed = false;
       final result = await channel.invokeMethod<Object?>('call', data);
+      // A replay can reuse an active task without producing a new service event.
+      // The refreshed document still needs its current progress immediately.
+      if (_subscribed && result is Map && result['taskId'] != null) {
+        await _send(updateObject(result));
+      }
       AppLogger.instance.info(
         'appUpdate accepted',
         source: 'update.bridge',
@@ -265,10 +270,17 @@ class WindowsUpdatePlatform implements UpdatePlatform {
   Future<bool> isBusy() async => await _invoke<bool>('busy') != false;
   @override
   Future<int?> availableBytes(Directory directory) async {
-    final bytes=await _invoke<int>('freeBytes', {'directory': directory.path});
-    AppLogger.instance.info('Update disk space',source:'update',data:{'availableBytes':bytes});
+    final bytes = await _invoke<int>('freeBytes', {
+      'directory': directory.path,
+    });
+    AppLogger.instance.info(
+      'Update disk space',
+      source: 'update',
+      data: {'availableBytes': bytes},
+    );
     return bytes;
   }
+
   @override
   Future<void> handoff({
     required File file,
