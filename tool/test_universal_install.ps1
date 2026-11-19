@@ -1,11 +1,13 @@
 ﻿[CmdletBinding()]
 param([Parameter(Mandatory=$true)][string]$InputsFile,
-      [string]$IsccPath='C:/Program Files/Inno Setup 7/ISCC.exe')
+      [string]$IsccPath='C:/Program Files/Inno Setup 7/ISCC.exe',
+      [string]$OutputDirectory='')
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).ProviderPath
 $inputs=Get-Content -LiteralPath $InputsFile -Raw | ConvertFrom-Json
 $buildMode=if($inputs.BuildMode){$inputs.BuildMode}else{'release'}
-$stage=Join-Path ([IO.Path]::GetTempPath()) ('si-install-content-'+[Guid]::NewGuid().ToString('N'))
+$stage=if($OutputDirectory){[IO.Path]::GetFullPath($OutputDirectory)}else{Join-Path ([IO.Path]::GetTempPath()) ('si-install-content-'+[Guid]::NewGuid().ToString('N'))}
+if(Test-Path -LiteralPath $stage){throw 'Use a new isolated installer validation directory.'}
 New-Item -ItemType Directory -Path $stage | Out-Null
 $nativeArm=$env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64'
 $arch=if($nativeArm){'arm64'}else{'x64'}
@@ -24,6 +26,7 @@ $bootstrapper=Join-Path (Split-Path $inputs.Compression.include -Parent) 'Micros
 $install=Join-Path $stage 'app'
 $compilerLog=Join-Path $stage 'compile.log'
 & $IsccPath /Qp "/DAppVersion=$($expected.Version)" "/DBuildNumber=$($expected.BuildNumber)" '/DTargetArchitecture=universal' `
+    "/DCompressionMethod=$($inputs.Compression.method)" `
     "/DBuildMode=$buildMode" `
     "/DUniversalFilesInclude=$($inputs.Compression.include)" "/DAppIconSource=$root/apps/desktop/windows/runner/resources/app_icon.ico" `
     "/DOutputDir=$stage" '/DPackageName=payload-test' "/DWebViewBootstrapper=$bootstrapper" $script *> $compilerLog

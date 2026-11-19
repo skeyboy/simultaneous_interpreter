@@ -30,6 +30,9 @@ Future<void> main() async {
     (flutter, ['test', '--no-pub'], '$root/apps/desktop'),
     ('node', ['tool/test_bridge.cjs'], root),
     ('node', ['tool/test_web_assets.cjs'], root),
+    ('node', ['tool/test_web_script_policy.cjs'], root),
+    ('node', ['tool/test_jenkins_records.cjs'], root),
+    ('node', ['tool/test_generated_sources.cjs'], root),
     ('node', ['tool/test_web_build_cache.cjs'], root),
     ('node', ['tool/test_web_cache_integration.cjs'], root),
     ('node', ['tool/test_web_context_menu.cjs'], root),
@@ -39,6 +42,54 @@ Future<void> main() async {
     ('node', ['tool/test_shortcut_demo.cjs'], root),
     ('node', ['tool/test_shortcuts.cjs'], root),
     ('node', ['tool/test_web_shortcut_demo.cjs'], root),
+    if (Platform.isWindows)
+      (
+        powershell,
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          'tool/test_runtime_test_port.ps1',
+        ],
+        root,
+      ),
+    if (Platform.isWindows)
+      (
+        powershell,
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          'tool/test_jenkins_web_environment.ps1',
+        ],
+        root,
+      ),
+    if (Platform.isWindows)
+      (
+        powershell,
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          'tool/test_jenkins_merge.ps1',
+        ],
+        root,
+      ),
+    if (Platform.isWindows)
+      (
+        powershell,
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          'tool/test_jenkins_public_url.ps1',
+        ],
+        root,
+      ),
     if (Platform.isWindows)
       (
         powershell,

@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param([Parameter(Mandatory=$true)][string]$Bundle, [string]$OutputDirectory='',
-      [ValidateRange(10,120)][int]$StartupTimeoutSeconds=60)
+      [ValidateRange(10,120)][int]$StartupTimeoutSeconds=60,
+      [ValidateRange(0,65515)][int]$InitialPort=0,
+      [ValidateRange(15,120)][int]$ShutdownTimeoutSeconds=15)
 $ErrorActionPreference='Stop'
 $Bundle=(Resolve-Path -LiteralPath $Bundle).ProviderPath
 $modeInfo=Get-Content -LiteralPath (Join-Path $Bundle 'app-build.json') -Raw | ConvertFrom-Json
@@ -25,6 +27,11 @@ $webManifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $t
 $originalLocalAppData=$env:LOCALAPPDATA
 $env:LOCALAPPDATA=Join-Path $OutputDirectory 'userdata'
 $record=Join-Path $env:LOCALAPPDATA "SimultaneousInterpreter/runtime/$mode/$runtimeProfile/web-server.json"
+$seededPort=0
+if($InitialPort){
+    . (Join-Path $PSScriptRoot 'windows/runtime_test_port.ps1')
+    $seededPort=Initialize-PackageRuntimeTestPort -LocalAppData $env:LOCALAPPDATA -BuildMode $mode -Profile $runtimeProfile -InitialPort $InitialPort
+}
 $script:runningApp=$null
 $blocker=$null
 Add-Type -AssemblyName System.Net.Http
@@ -73,13 +80,14 @@ function Stop-TestApp {
     $script:runningApp.Refresh()
     if(-not $script:runningApp.HasExited){
         if(-not [SIWebRuntimeTestNative]::PostMessage($script:appWindow,0x8047,[IntPtr]::Zero,[IntPtr]::Zero)){throw 'Cannot request application exit'}
-        if(-not $script:runningApp.WaitForExit(15000)){throw 'Application did not stop its runtime'}
+        if(-not $script:runningApp.WaitForExit($ShutdownTimeoutSeconds*1000)){throw 'Application did not stop its runtime'}
     }
     if($script:runningApp.ExitCode -ne 0){throw 'Application exited with an error'}
     $script:runningApp.Dispose();$script:runningApp=$null
 }
 try{
     $first=Start-TestApp 'first';Stop-TestApp
+    if($InitialPort -and ($first -lt $InitialPort -or $first -ge $InitialPort+20)){throw 'Runtime test escaped its architecture port range'}
     $second=Start-TestApp 'reuse';Stop-TestApp
     if($first -ne $second){throw "Saved port was not reused: $first -> $second"}
     $blocker=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,$second)
@@ -87,7 +95,7 @@ try{
     $blocker.Start()
     $third=Start-TestApp 'conflict';Stop-TestApp
     if($third -le $second){throw 'Occupied port was not incremented'}
-    @{passed=$true;buildMode=$mode;webMode=$webManifest.viteMode;firstPort=$first;reusedPort=$second;conflictPort=$third;anonymousHtmlStatus=403} |
+    @{passed=$true;buildMode=$mode;webMode=$webManifest.viteMode;initialPort=$seededPort;firstPort=$first;reusedPort=$second;conflictPort=$third;anonymousHtmlStatus=403} |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $OutputDirectory 'report.json') -Encoding utf8
     Get-Content -LiteralPath (Join-Path $OutputDirectory 'report.json')
     Write-Output "Report: $OutputDirectory"

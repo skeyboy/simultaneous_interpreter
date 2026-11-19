@@ -3,6 +3,7 @@ param(
     [ValidateSet('debug','release')][string]$Mode = 'release',
     [string]$WebBranch = '', [string]$WebCommit = '', [string]$WebMode = '',
     [string]$AppBranch = '', [string]$SourceRepository = '',
+    [string]$NpmScript = '',
     [string]$ArtifactDirectory = '', [string]$PrebuiltWebDirectory = '',
     [string]$CacheDirectory = '', [string]$TimingsPath = '',
     [switch]$DisableCache, [switch]$Offline
@@ -14,12 +15,12 @@ New-Item -ItemType Directory -Force -Path $locks | Out-Null
 $lock = [IO.File]::Open((Join-Path $locks "$Mode.assets.lock"), 'OpenOrCreate', 'ReadWrite', 'None')
 try {
     if ($PrebuiltWebDirectory) {
-        if ($WebBranch -or $WebCommit -or $WebMode -or $SourceRepository) { throw 'PrebuiltWebDirectory cannot be combined with Web source options.' }
+        if ($WebBranch -or $WebCommit -or $WebMode -or $SourceRepository -or $NpmScript) { throw 'PrebuiltWebDirectory cannot be combined with Web source options.' }
         $arguments = @('install','--mode',$Mode,'--artifact',[IO.Path]::GetFullPath($PrebuiltWebDirectory))
     } else {
         if (-not $ArtifactDirectory) { $ArtifactDirectory = Join-Path $root ("build/web-artifacts/$Mode/" + [Guid]::NewGuid().ToString('N')) }
         $arguments = @('build','--mode',$Mode,'--artifact',[IO.Path]::GetFullPath($ArtifactDirectory))
-        foreach ($item in @(@('--branch',$WebBranch),@('--commit',$WebCommit),@('--vite-mode',$WebMode),@('--app-branch',$AppBranch),@('--repository',$SourceRepository))) {
+        foreach ($item in @(@('--branch',$WebBranch),@('--commit',$WebCommit),@('--vite-mode',$WebMode),@('--app-branch',$AppBranch),@('--repository',$SourceRepository),@('--npm-script',$NpmScript))) {
             if ($item[1]) { $arguments += $item }
         }
     }

@@ -128,9 +128,10 @@ $payloadManifest = Write-UniversalPayloadInclude -X64Directory $x64.Bundle -Arm6
 $payloadManifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $stage 'payload-files.json') -Encoding utf8
 Write-Host ("Payload deduplication: {0} entries, {1} unique sources, {2:N2} MiB identical content stored once." -f $payloadManifest.fileCount, $payloadManifest.uniqueFileCount, ($payloadManifest.duplicateBytes / 1MB))
 $packageName = "simultaneous-interpreter-$($x64.Version)+$($x64.BuildNumber)-windows-universal-$BuildMode"
+$compressionMethod = if ($Compression -eq 'fast') { 'lzma2/fast' } else { 'lzma2/ultra64' }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 @{ Packages = @($x64, $arm64); BuildMode=$BuildMode; StartupUrl = $StartupUrl; Selection = @{ x64 = 'bin/x64'; arm64 = 'bin/arm64' };
-    Compression = @{ method='lzma2/ultra64'; fileCount=$payloadManifest.fileCount; uniqueFileCount=$payloadManifest.uniqueFileCount;
+    Compression = @{ method=$compressionMethod; fileCount=$payloadManifest.fileCount; uniqueFileCount=$payloadManifest.uniqueFileCount;
         totalBytes=$payloadManifest.totalBytes; uniqueBytes=$payloadManifest.uniqueBytes; duplicateBytes=$payloadManifest.duplicateBytes;
         include=$payloadInclude; manifest=(Join-Path $stage 'payload-files.json') } } |
     ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $OutputDirectory "$packageName.inputs.json") -Encoding utf8
@@ -147,7 +148,6 @@ if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notm
     throw 'WebView2 bootstrapper does not have a valid Microsoft signature.'
 }
 Add-PackageTiming $packageTimings $phaseWatch 'webview-bootstrapper'
-$compressionMethod = if ($Compression -eq 'fast') { 'lzma2/fast' } else { 'lzma2/ultra64' }
 $arguments = @(
     "/DCompressionMethod=$compressionMethod",
     "/DAppVersion=$($x64.Version)", "/DBuildNumber=$($x64.BuildNumber)", '/DTargetArchitecture=universal',

@@ -21,6 +21,7 @@ param(
     [switch]$SkipBuild,
     [switch]$PortableOnly,
     [switch]$BuildOnly,
+    [switch]$UsePreGeneratedSources,
     [ValidateSet('release','fast')][string]$Compression = 'release',
     [string]$WebCacheDirectory = '',
     [switch]$DisableWebCache, [switch]$OfflineWeb
@@ -100,8 +101,13 @@ if (-not $SkipBuild) {
         & flutter --no-version-check pub get
         if ($LASTEXITCODE -ne 0) { throw 'flutter pub get failed.' }
         Add-PackageTiming $packageTimings $phaseWatch 'pub-get'
-        & dart run tool/generate.dart
-        if ($LASTEXITCODE -ne 0) { throw 'Code generation failed.' }
+        if ($UsePreGeneratedSources) {
+            & node (Join-Path $root 'tool/generated_sources.cjs') verify $root
+            if ($LASTEXITCODE -ne 0) { throw 'Pre-generated source verification failed.' }
+        } else {
+            & dart run tool/generate.dart
+            if ($LASTEXITCODE -ne 0) { throw 'Code generation failed.' }
+        }
         Add-PackageTiming $packageTimings $phaseWatch 'code-generation'
         Push-Location (Join-Path $root 'apps/desktop')
         try {
@@ -215,7 +221,7 @@ $completed = $true
 } finally {
     if ($totalWatch) {
         Add-PackageTiming $packageTimings $phaseWatch 'finalize'
-        @{success=$completed; totalSeconds=[Math]::Round($totalWatch.Elapsed.TotalSeconds,3); compression=$Compression; buildOnly=[bool]$BuildOnly; phases=@($packageTimings.ToArray())} |
+        @{success=$completed; totalSeconds=[Math]::Round($totalWatch.Elapsed.TotalSeconds,3); compression=$Compression; buildOnly=[bool]$BuildOnly; preGeneratedSources=[bool]$UsePreGeneratedSources; phases=@($packageTimings.ToArray())} |
             ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $OutputDirectory "$packageName.timings.json") -Encoding utf8
     }
     $packageLock.Dispose()

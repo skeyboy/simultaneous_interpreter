@@ -2,6 +2,8 @@
 
 Windows Flutter 模块化工程骨架，包含本地 Asset Web 页面与双向桥接演示。英文目录及项目名为 `simultaneous_interpreter`。
 
+Windows 参数化打包入口现提供 [Jenkins 部署与使用](docs/jenkins-packaging.md)：选择 Web 分支、Debug/Release 和 npm script，生成内置 assets 安装包，保留构建记录并推送飞书。GitHub Actions 保留原有触发和验证流程，Jenkins 可独立运行。
+
 当前未接入语音识别、翻译或语音合成服务。macOS 仅预留扩展边界，无 macOS runner。
 
 ## 启动 Windows 应用
@@ -56,7 +58,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\package_windows.p
 
 x64 包要求 Windows 10 1809+；ARM64 包要求 Windows 11 ARM64。安装器内含 Microsoft WebView2 在线引导程序：缺少 Runtime 时联网安装，失败会阻止应用安装并提示重试。打包时需要联网获取该引导程序，并验证 Microsoft 数字签名；便携包使用前需自行安装 WebView2 Runtime。安装包当前未做代码签名，Windows 可能显示未知发布者。升级前请从系统托盘退出运行中的应用。
 
-`.github/workflows/windows.yml` 分别在 `windows-2022`（x64）和 `windows-11-arm`（ARM64）执行检查、构建及打包；在 Actions 的 Artifacts 下载对应架构产物。私有仓库需确认账号可使用 ARM runner，或替换为自己的 ARM64 runner。
+默认通过 Jenkins 总流水线统一构建 Web，并调度 x64 / ARM64 子流水线；安装包合并、下载与飞书通知均在总流水线完成。`.github/workflows/windows.yml` 保持原有 push、pull_request、release 和手动触发配置。
 
 ### 合并为自动选择架构的安装包
 
@@ -79,7 +81,7 @@ x64 包要求 Windows 10 1809+；ARM64 包要求 Windows 11 ARM64。安装器内
 
 用户只需下载并运行这一个 setup.exe。安装器通过系统架构检测选择内容：Intel/AMD Windows 安装到 `{app}\bin\x64`，Windows 11 ARM64 安装到 `{app}\bin\arm64`；开始菜单、桌面快捷方式和安装后启动均指向所选版本。ARM64 系统优先原生 ARM64，不会因为安装器进程处于模拟环境而误选 x64。32 位 Windows 和 Windows 10 ARM64 不受支持。
 
-安装器沿用同一 AppId、用户安装目录及卸载入口，可覆盖升级现有安装；升级前从托盘退出应用。它内含两套程序，文件会更大，安装时仅展开所选架构。WebView2 仍在缺少 Runtime 时通过内置引导程序联网安装。CI 在两个架构都构建成功后自动执行合并，下载名为 `simultaneous-interpreter-windows-universal` 的 Artifact 即可。
+安装器沿用同一 AppId、用户安装目录及卸载入口，可覆盖升级现有安装；升级前从托盘退出应用。它内含两套程序，文件会更大，安装时仅展开所选架构。WebView2 仍在缺少 Runtime 时通过内置引导程序联网安装。Jenkins 总流水线在两个架构子任务成功后校验并合并，在总任务的构建记录中下载 universal 安装包。
 
 ## 模块
 

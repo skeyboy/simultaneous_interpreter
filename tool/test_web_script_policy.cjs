@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict');
+const {resolveScript,listScripts}=require('./web_script_policy.cjs');
+const config={npmScripts:{build:{viteMode:'production'},'build:test':{viteMode:'development'}}};
+const pkg={scripts:{build:'vite build --mode production','build:test':'vite build --mode development',dev:'vite','build:hash':'VITE_ROUTER_TYPE=hash vite build'}};
+assert.deepEqual(listScripts(config,pkg).map(s=>s.name),['build','build:test']);
+assert.notEqual(resolveScript(config,pkg,'build').sha256,resolveScript(config,pkg,'build:test').sha256);
+assert.throws(()=>resolveScript(config,pkg,'build & whoami'),/Invalid/);
+assert.throws(()=>resolveScript(config,pkg,'dev'),/Unsupported/);
+assert.throws(()=>resolveScript(config,{scripts:{build:'vite build --mode gray'}},'build'),/reviewed/);
+assert.throws(()=>resolveScript(config,{scripts:{...pkg.scripts,postbuild:'node upload.js'}},'build'),/hook/);
+assert.throws(()=>resolveScript(config,{scripts:{}},'build'),/reviewed/);
+console.log('npm script policy: environment isolation, command injection, hooks and missing/changed scripts passed');

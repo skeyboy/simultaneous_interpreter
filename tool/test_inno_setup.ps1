@@ -5,11 +5,17 @@ function Assert($condition, [string]$message) { if (-not $condition) { throw $me
 # Fail during parameter binding, before allocating a build or invoking Flutter.
 $packagingScript = Join-Path $PSScriptRoot 'package_windows.ps1'
 $previousErrorAction = $ErrorActionPreference
+$previousBindingScript = $env:SI_PACKAGE_BINDING_TEST_SCRIPT
 try {
     # Windows PowerShell 5.1 wraps native stderr in nonterminating errors.
     $ErrorActionPreference = 'Continue'
-    $output = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $packagingScript -SkipBuild 2>&1 | Out-String
-} finally { $ErrorActionPreference = $previousErrorAction }
+    # Capture raw error fields, not the host formatter: Jenkins can wrap
+    # "Architecture" across lines when the source path changes length.
+    $env:SI_PACKAGE_BINDING_TEST_SCRIPT = $packagingScript
+    $command = 'try { & $env:SI_PACKAGE_BINDING_TEST_SCRIPT -SkipBuild; exit 0 } catch { [Console]::WriteLine($_.FullyQualifiedErrorId); [Console]::WriteLine($_.Exception.Message); exit 1 }'
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+    $output = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encoded 2>&1 | Out-String
+} finally { $ErrorActionPreference = $previousErrorAction; $env:SI_PACKAGE_BINDING_TEST_SCRIPT = $previousBindingScript }
 Assert ($LASTEXITCODE -ne 0 -and $output -match 'MissingMandatoryParameter' -and $output -match 'Architecture') 'Packaging without an explicit architecture must fail before building.'
 # Exercise actual discovery/version parsing before mocking provisioning. This
 # catches the zero-resource launcher and nonstandard install-path regression.

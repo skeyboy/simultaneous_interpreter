@@ -6,6 +6,7 @@ const os = require('node:os');
 const {spawnSync} = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const cache = require('./web_build_cache.cjs');
+const {resolveScript} = require('./web_script_policy.cjs');
 let timings = [];
 function timed(name, action) {
   const start = performance.now();
@@ -106,8 +107,8 @@ function main(options) {
   const appBranch = options['app-branch'] || context.appBranch || git(root, ['branch','--show-current']);
   const rule = config.rules.find(rule => rule.appBranch === appBranch && rule.appMode === mode);
   const branch = options.branch || rule?.webBranch;
-  const viteMode = options['vite-mode'] || rule?.viteMode;
-  if (!viteMode || !/^[a-zA-Z0-9_-]+$/.test(viteMode)) throw new Error('Specify --vite-mode or configure an application branch rule');
+  let viteMode = options['vite-mode'] || rule?.viteMode;
+  if (!options['npm-script'] && (!viteMode || !/^[a-zA-Z0-9_-]+$/.test(viteMode))) throw new Error('Specify --vite-mode or configure an application branch rule');
   if (!options.commit && !branch) throw new Error('No Web branch mapping; specify --branch or --commit');
   const source = path.resolve(options.repository || context.webRepository || path.join(root, 'web/conference-translation-control'));
   if (!fs.existsSync(path.join(source, '.git'))) {
@@ -147,14 +148,20 @@ function main(options) {
     commit = git(source, ['rev-parse',`refs/remotes/origin/${branch}^{commit}`]);
   }
   console.log(`Web Git update complete. Branch: ${branch || '(explicit commit)'}. Commit: ${commit}`);
+  const packageJson = JSON.parse(git(source,['show',`${commit}:package.json`]));
+  const npmScript = options['npm-script'] ? resolveScript(config, packageJson, options['npm-script']) : null;
+  if (npmScript) {
+    if (options['vite-mode'] && options['vite-mode'] !== npmScript.viteMode) throw Error('npm script and explicit Vite mode disagree');
+    viteMode = npmScript.viteMode;
+  }
   const artifact = path.resolve(options.artifact || path.join(root,'build/web',mode,'artifact'));
   if (fs.existsSync(artifact)) throw new Error(`Artifact target already exists: ${artifact}; choose a new directory`);
   const cacheDirectory = path.resolve(options['cache-directory'] || path.join(process.env.LOCALAPPDATA || os.homedir(), 'SimultaneousInterpreter', 'build-cache', 'web-v1'));
   if (process.platform === 'win32' && !/^[a-zA-Z]:[\\/]/.test(cacheDirectory)) throw new Error('Web cache must be on a local drive');
   const remoteIdentity = git(source, ['remote','get-url','origin']);
-  const toolIdentity = hash(Buffer.concat([fs.readFileSync(__filename), fs.readFileSync(path.join(__dirname, 'web_build_cache.cjs'))]));
+  const toolIdentity = hash(Buffer.concat([fs.readFileSync(__filename), fs.readFileSync(path.join(__dirname, 'web_build_cache.cjs')), fs.readFileSync(path.join(__dirname, 'web_script_policy.cjs'))]));
   const environment = cache.environmentIdentity();
-  const identity = {schema:1, repository:hash(remoteIdentity), commit, mode, viteMode, node:process.version, npm:npmVersion,
+  const identity = {schema:1, repository:hash(remoteIdentity), commit, mode, viteMode, npmScript, node:process.version, npm:npmVersion,
     platform:process.platform, architecture:process.arch, environment, toolIdentity, configuration:hash(JSON.stringify(config))};
   const key = cache.digest(identity);
   const cachedArtifact = path.join(cacheDirectory, 'artifacts', key);
@@ -181,7 +188,6 @@ function main(options) {
     installArtifact(cachedArtifact, true); return;
   }
   console.log(`Web artifact cache ${useCache ? 'MISS' : 'DISABLED'}: ${key}`);
-  const packageJson = JSON.parse(git(source,['show',`${commit}:package.json`]));
   const lifecycle = ['preinstall','install','postinstall','prepare'].some(name => packageJson.scripts?.[name]);
   const dependencyInputs = git(source,['ls-tree','-r',commit,'--','package.json','package-lock.json','.npmrc','vendor','patches','scripts']);
   // Unknown local dependency/lifecycle inputs require conservative invalidation.
@@ -198,16 +204,27 @@ function main(options) {
   const working = useCache ? path.join(cacheDirectory, 'sandboxes', mode, dependencyKey) : path.join(os.tmpdir(), 'si-web-build', mode, crypto.randomUUID());
   fs.mkdirSync(working, {recursive: true});
   const snapshot = path.join(working,'source');
+  const objectSource = context.webObjectRepository || source;
+  if (context.webObjectRepository) {
+    if (git(objectSource,['remote','get-url','origin']) !== git(source,['remote','get-url','origin'])) throw Error('Persistent Web object repository origin mismatch');
+    git(objectSource,['cat-file','-e',`${commit}^{commit}`]);
+  }
   timed('source-checkout', () => {
   const ownership = path.join(working,'managed-sandbox.json');
   if (!fs.existsSync(snapshot)) {
-    git(root, ['clone','--shared','--no-checkout',source,snapshot], {stdio:'inherit'});
+    git(root, ['clone','--shared','--no-checkout',objectSource,snapshot], {stdio:'inherit'});
     fs.writeFileSync(ownership, JSON.stringify({snapshot}));
   }
   if (!fs.existsSync(ownership) || readJson(ownership).snapshot !== snapshot || fs.lstatSync(snapshot).isSymbolicLink() ||
       !fs.statSync(path.join(snapshot,'.git')).isDirectory() ||
       canonicalDirectory(git(snapshot,['rev-parse','--show-toplevel'])) !== canonicalDirectory(snapshot)) {
     throw new Error('Refusing to modify an unowned Web sandbox');
+  }
+  if (context.webObjectRepository) {
+    // CI source workspaces are disposable. Borrow from the persistent bare
+    // cache, so deleting a completed job cannot break this managed sandbox.
+    const objects = path.resolve(objectSource, git(objectSource,['rev-parse','--git-path','objects']));
+    fs.writeFileSync(path.join(snapshot,'.git/objects/info/alternates'),objects.replace(/\\/g,'/')+'\n');
   }
   // A shallow source may have fetched this commit without moving HEAD or any
   // local branch. clone alone need not transfer it, even with --shared. Import
@@ -237,15 +254,22 @@ function main(options) {
     fs.writeFileSync(dependencyStamp, JSON.stringify({key:dependencyKey}));
   });
   const dist = path.join(working,'dist');
-  // Invoke the existing installed Vite CLI with argument arrays; no package.json edits.
-  timed('vite-build', () => run(process.execPath,[path.join(snapshot,'node_modules/vite/bin/vite.js'),'build','--mode',viteMode,'--base','/','--outDir',dist,'--emptyOutDir'],{
+  if (npmScript) {
+    timed('npm-script', () => run(npm, ['run', npmScript.name], {
+      cwd:snapshot, stdio:'inherit', shell:process.platform==='win32', env:{...process.env,VITE_ROUTER_TYPE:'history'}
+    }));
+    const output = path.join(snapshot,'dist');
+    if (!fs.existsSync(path.join(output,'index.html'))) throw Error('npm script did not produce dist/index.html');
+    if (fs.existsSync(dist)) fs.rmSync(dist, {recursive:true,force:true});
+    fs.cpSync(output, dist, {recursive:true});
+  } else timed('vite-build', () => run(process.execPath,[path.join(snapshot,'node_modules/vite/bin/vite.js'),'build','--mode',viteMode,'--base','/','--outDir',dist,'--emptyOutDir'],{
     cwd:snapshot,stdio:'inherit',env:{...process.env,VITE_ROUTER_TYPE:'history'}
   }));
   const resource = tree(dist);
   const remote=git(source,['remote','get-url','origin']).replace(/^git@github.com:/,'https://github.com/').replace(/\.git$/,'');
   const remoteUrl=new URL(remote);remoteUrl.username='';remoteUrl.password='';
   const manifest = {schemaVersion:1,appMode:mode,viteMode,entryPath:'/interpreter',runtimeProfile:`interpreter-${viteMode}`,webRepositoryUrl:remoteUrl.toString().replace(/\/$/,''),
-    appBranch,appCommit:context.appCommit || git(root,['rev-parse','HEAD']),webBranch:branch||null,webCommit:commit,nodeVersion:process.versions.node,npmVersion,
+    appBranch,appCommit:context.appCommit || git(root,['rev-parse','HEAD']),webBranch:branch||null,webCommit:commit,nodeVersion:process.versions.node,npmVersion,npmScript,
     cacheKey:key,lockfileSha256:hash(fs.readFileSync(path.join(snapshot,'package-lock.json'))),builtAtUtc:new Date().toISOString(),...resource};
   fs.writeFileSync(path.join(dist,'web-build.json'),JSON.stringify(manifest,null,2)+'\n');
   verify(dist,mode);

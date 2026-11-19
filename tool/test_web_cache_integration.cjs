@@ -23,27 +23,34 @@ try{
   const host=path.join(fixture,'host'),source=path.join(fixture,'web'),cache=path.join(fixture,'cache');
   const npm=process.platform==='win32'?'npm.cmd':'npm';
   const npmVersion=run(npm,['--version'],fixture);
-  for(const file of ['web_assets.cjs','web_build_cache.cjs'])write(path.join(host,'tool',file),fs.readFileSync(path.join(__dirname,file)));
-  write(path.join(host,'config/web-build.json'),JSON.stringify({nodeMajor:Number(process.versions.node.split('.')[0]),npmMajor:Number(npmVersion.split('.')[0]),rules:[]}));
+  for(const file of ['web_assets.cjs','web_build_cache.cjs','web_script_policy.cjs'])write(path.join(host,'tool',file),fs.readFileSync(path.join(__dirname,file)));
+  write(path.join(host,'config/web-build.json'),JSON.stringify({nodeMajor:Number(process.versions.node.split('.')[0]),npmMajor:Number(npmVersion.split('.')[0]),rules:[],npmScripts:{build:{viteMode:'production'},'build:test':{viteMode:'development'}}}));
   write(path.join(host,'build-source-context.json'),JSON.stringify({appBranch:'main',appCommit:'a'.repeat(40),webRepository:source}));
-  write(path.join(source,'package.json'),JSON.stringify({name:'cache-fixture',version:'1.0.0',dependencies:{vite:'file:vendor/vite'}}));
-  write(path.join(source,'vendor/vite/package.json'),JSON.stringify({name:'vite',version:'1.0.0'}));
-  write(path.join(source,'vendor/vite/bin/vite.js'),`const fs=require('fs'),path=require('path');const out=process.argv[process.argv.indexOf('--outDir')+1];fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'index.html'),fs.readFileSync('src/input.txt'));`);
+  write(path.join(source,'package.json'),JSON.stringify({name:'cache-fixture',version:'1.0.0',scripts:{build:'vite build --mode production','build:test':'vite build --mode development'},dependencies:{vite:'file:vendor/vite'}}));
+  write(path.join(source,'vendor/vite/package.json'),JSON.stringify({name:'vite',version:'1.0.0',bin:{vite:'bin/vite.js'}}));
+  write(path.join(source,'vendor/vite/bin/vite.js'),`#!/usr/bin/env node\nconst fs=require('fs'),path=require('path');const index=process.argv.indexOf('--outDir');const out=index<0?'dist':process.argv[index+1];fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'index.html'),fs.readFileSync('src/input.txt'));`);
   write(path.join(source,'src/input.txt'),'first-source');
   run(npm,['install','--package-lock-only','--ignore-scripts','--no-audit','--no-fund'],source);
   function git(...args){return run('git',['-c','safe.directory=*','-C',source,...args],fixture);}
   git('init');git('config','user.name','Cache fixture');git('config','user.email','fixture@example.invalid');
   git('remote','add','origin','https://example.invalid/web.git');git('add','.');git('commit','-qm','first');
   let commit=git('rev-parse','HEAD');
-  function build(name,trace,buildCache=cache){
+  function build(name,trace,buildCache=cache,npmScript=''){
     const artifact=path.join(host,'build',name),timings=path.join(host,'build',name+'.json');
     fs.mkdirSync(path.dirname(artifact),{recursive:true});
     const output=run(process.execPath,[path.join(host,'tool/web_assets.cjs'),'build','--mode','release','--commit',commit,'--vite-mode','production',
-      '--offline','true','--cache-directory',buildCache,'--artifact',artifact,'--timings',timings],host,{...process.env,CODEX_TOOL_CALL_ID:trace});
+      '--offline','true','--cache-directory',buildCache,'--artifact',artifact,'--timings',timings,...(npmScript?['--npm-script',npmScript]:[])],host,{...process.env,CODEX_TOOL_CALL_ID:trace});
     return {output,artifact,timing:JSON.parse(fs.readFileSync(timings))};
   }
   const cold=build('cold','first-terminal');assert.equal(cold.timing.cacheHit,false);
   const warm=build('warm','second-terminal');assert.equal(warm.timing.cacheHit,true);
+  const scripted=build('scripted','script-terminal',cache,'build');
+  assert.equal(scripted.timing.cacheHit,false);
+  assert(scripted.timing.timings.some(item=>item.name==='npm-script'));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(scripted.artifact,'web-build.json'))).npmScript.name,'build');
+  assert.notEqual(scripted.timing.cacheKey,cold.timing.cacheKey);
+  assert.equal(build('scripted-warm','another-terminal',cache,'build').timing.cacheHit,true);
+  assert.throws(()=>build('wrong-environment','trace',cache,'build:test'),/disagree/);
   assert.equal(fs.readFileSync(path.join(warm.artifact,'index.html'),'utf8'),'first-source');
   fs.appendFileSync(path.join(cache,'artifacts',cold.timing.cacheKey,'index.html'),'corrupt');
   const repaired=build('repaired','third-terminal');assert.equal(repaired.timing.cacheHit,false);
@@ -51,7 +58,7 @@ try{
   write(path.join(source,'src/input.txt'),'changed-source');git('add','.');git('commit','-qm','source-only');commit=git('rev-parse','HEAD');
   const changed=build('changed','fourth-terminal');assert.equal(changed.timing.cacheHit,false);
   assert.match(changed.output,/dependency cache HIT/);assert.equal(fs.readFileSync(path.join(changed.artifact,'index.html'),'utf8'),'changed-source');
-  write(path.join(source,'vendor/vite/package.json'),JSON.stringify({name:'vite',version:'1.0.1'}));
+  write(path.join(source,'vendor/vite/package.json'),JSON.stringify({name:'vite',version:'1.0.1',bin:{vite:'bin/vite.js'}}));
   run(npm,['install','--package-lock-only','--ignore-scripts','--no-audit','--no-fund'],source);git('add','.');git('commit','-qm','dependency-change');commit=git('rev-parse','HEAD');
   const dependency=build('dependency','fifth-terminal');assert(dependency.timing.timings.some(item=>item.name==='npm-ci'));
   // Like actions/checkout: a shallow checkout stays pinned while a later fetch
@@ -68,7 +75,23 @@ try{
     assert.equal(fs.readFileSync(path.join(result.artifact,'index.html'),'utf8'),contents);
     if(index)assert.match(result.output,/dependency cache HIT/);
   }
-  console.log('Web cache integration passed: separate terminals, corrupt artifact recovery, dependency reuse/invalidation, shallow fetched commits and reused sandboxes');
+  // A Jenkins workspace may be removed while its Web sandbox remains cached.
+  const persistent=path.join(fixture,'persistent.git'),ephemeral=path.join(fixture,'ephemeral'),durableCache=path.join(fixture,'durable-cache');
+  run('git',['clone','--bare',source,persistent],fixture);
+  run('git',['-C',persistent,'remote','set-url','origin','https://example.invalid/web.git'],fixture);
+  function recreateEphemeral(){
+    run('git',['clone',source,ephemeral],fixture);
+    run('git',['-C',ephemeral,'remote','set-url','origin','https://example.invalid/web.git'],fixture);
+    write(path.join(host,'build-source-context.json'),JSON.stringify({appBranch:'main',appCommit:'a'.repeat(40),webRepository:ephemeral,webObjectRepository:persistent}));
+  }
+  recreateEphemeral();const durable=build('durable','first-job',durableCache);
+  if(!path.resolve(ephemeral).startsWith(path.resolve(fixture)+path.sep))throw Error('Unsafe ephemeral fixture path');
+  fs.rmSync(ephemeral,{recursive:true,force:true});recreateEphemeral();
+  fs.appendFileSync(path.join(durableCache,'artifacts',durable.timing.cacheKey,'index.html'),'corrupt');
+  const rebuilt=build('durable-rebuilt','next-job',durableCache);
+  assert.equal(rebuilt.timing.cacheHit,false);assert.match(rebuilt.output,/dependency cache HIT/);
+  assert.equal(fs.readFileSync(path.join(rebuilt.artifact,'index.html'),'utf8'),'shallow-reused');
+  console.log('Web cache integration passed: npm scripts, cache corruption, dependency isolation, shallow commits and durable CI Git references');
 }finally{
   if(!path.resolve(fixtureDirectory).startsWith(path.resolve(os.tmpdir())+path.sep))throw Error('Unsafe fixture cleanup');
   fs.rmSync(fixtureDirectory,{recursive:true,force:true});

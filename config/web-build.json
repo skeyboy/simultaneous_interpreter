@@ -3,6 +3,23 @@
   "webRepositoryUrl": "https://github.com/ttsszzyy/conference-translation-control",
   "nodeMajor": 24,
   "npmMajor": 11,
+  "npmScripts": {
+    "build": {"viteMode": "production"},
+    "build:test": {"viteMode": "development"},
+    "build:gray": {"viteMode": "gray"},
+    "build:cn": {"viteMode": "cn"},
+    "build:cn-test": {"viteMode": "cn-dev"},
+    "build:cn-gray": {"viteMode": "cn-gray"},
+    "build:huiban-gray": {"viteMode": "huiban-gray"},
+    "build:huiban-cn-gray": {"viteMode": "huiban-cn-gray"},
+    "build:huoxing-gray": {"viteMode": "huoxing-gray"},
+    "build:huoxing-cn-gray": {"viteMode": "huoxing-cn-gray"},
+    "build:captioncube-gray": {"viteMode": "captioncube-gray"},
+    "build:captioncube-cn-gray": {"viteMode": "captioncube-cn-gray"},
+    "build:oem": {"viteMode": "oem"},
+    "build:huoxing": {"viteMode": "huoxing"},
+    "build:captioncube": {"viteMode": "captioncube"}
+  },
   "rules": [
     {"appBranch": "main", "appMode": "release", "webBranch": "test_yz_2.3.8", "viteMode": "production"},
     {"appBranch": "main", "appMode": "debug", "webBranch": "test_yz_2.3.8", "viteMode": "development"},
