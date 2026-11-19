@@ -193,13 +193,15 @@ class CustomPlatformViewController
   }
 
   /// Indicates whether the specified [button] is currently down.
-  Future<void> _setPointerButtonState(PointerButton button, bool isDown) async {
+  Future<void> _setPointerButtonState(
+      PointerButton button, bool isDown, Offset position) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
     return _methodChannel.invokeMethod('setPointerButton',
-        <String, dynamic>{'button': button.index, 'isDown': isDown});
+        <String, dynamic>{'button': button.index, 'isDown': isDown,
+          'x': position.dx, 'y': position.dy});
   }
 
   /// Sets the horizontal and vertical scroll delta.
@@ -337,11 +339,6 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
 
                       if (!_focusNode.hasFocus) {
                         _focusNode.requestFocus();
-                        Future.delayed(const Duration(milliseconds: 50), () {
-                          if (!_focusNode.hasFocus) {
-                            _focusNode.requestFocus();
-                          }
-                        });
                       }
 
                       _pointerKind = ev.kind;
@@ -356,7 +353,7 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
                       }
                       final button = _getButton(ev.buttons);
                       _downButtons[ev.pointer] = button;
-                      _controller._setPointerButtonState(button, true);
+                      _controller._setPointerButtonState(button, true, ev.localPosition);
                     },
                     onPointerUp: (ev) {
                       _pointerKind = ev.kind;
@@ -371,14 +368,14 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
                       }
                       final button = _downButtons.remove(ev.pointer);
                       if (button != null) {
-                        _controller._setPointerButtonState(button, false);
+                        _controller._setPointerButtonState(button, false, ev.localPosition);
                       }
                     },
                     onPointerCancel: (ev) {
                       _pointerKind = ev.kind;
                       final button = _downButtons.remove(ev.pointer);
                       if (button != null) {
-                        _controller._setPointerButtonState(button, false);
+                        _controller._setPointerButtonState(button, false, ev.localPosition);
                       }
                     },
                     onPointerMove: (ev) {

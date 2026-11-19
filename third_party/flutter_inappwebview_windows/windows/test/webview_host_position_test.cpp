@@ -1,4 +1,5 @@
 #include "../utils/webview_host_position.h"
+#include "../utils/webview_host.h"
 #include <cassert>
 #include <iostream>
 
@@ -10,9 +11,10 @@ int main() {
       WS_OVERLAPPEDWINDOW, 120, 90, 900, 640, nullptr, nullptr, nullptr, nullptr);
   HWND view = CreateWindowExW(0, L"STATIC", L"flutter view", WS_CHILD,
       0, 0, 800, 600, window, nullptr, nullptr, nullptr);
-  HWND host = CreateWindowExW(0, L"STATIC", L"popup host", 0,
-      0, 0, 800, 600, view, nullptr, nullptr, nullptr);
+  HWND host = flutter_inappwebview_plugin::CreateWebViewHost(view, L"STATIC", nullptr);
   assert(window && view && host);
+  assert(GetAncestor(host, GA_ROOT) == window);
+  assert(GetParent(host) == view);
   int checks = 0;
   const auto check = [&](double x, double y, double scale) {
     assert(UpdateWebViewHostPosition(view, host, x, y, scale));
@@ -22,8 +24,7 @@ int main() {
     assert(ClientToScreen(view, &expected));
     assert(ClientToScreen(host, &actual));
     assert(expected.x == actual.x && expected.y == actual.y);
-    assert((GetWindowLongPtrW(host, GWL_EXSTYLE) & WS_EX_TOPMOST) ==
-           (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST));
+    assert((GetWindowLongPtrW(host, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0);
     bool moved = true;
     assert(UpdateWebViewHostPosition(view, host, x, y, scale, &moved));
     assert(!moved);  // Repeated pointer input must not disturb an open popup.
@@ -49,7 +50,33 @@ int main() {
   }
   assert(!UpdateWebViewHostPosition(nullptr, host, 0, 0, 1));
   assert(!UpdateWebViewHostPosition(view, host, 0, 0, 0));
+  // Model the native browser focus target, nested under the production host.
+  // It must share the app's active root even though the texture host is hidden.
+  HWND browser = CreateWindowExW(0, L"EDIT", L"browser focus", WS_CHILD,
+      0, 0, 100, 50, host, nullptr, nullptr, nullptr);
+  HWND other = CreateWindowExW(0, L"STATIC", L"other app", WS_OVERLAPPEDWINDOW,
+      1050, 100, 200, 200, nullptr, nullptr, nullptr, nullptr);
+  assert(browser && other);
+  ShowWindow(window, SW_SHOW);
+  ShowWindow(other, SW_SHOWNOACTIVATE);
+  for (bool pinned : {false, true}) {
+    SetWindowPos(window, pinned ? HWND_TOPMOST : HWND_NOTOPMOST,
+        0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    for (int i = 0; i < 20; ++i) {
+      SetActiveWindow(window);
+      SetFocus(view);
+      assert(GetActiveWindow() == window);
+      SetFocus(browser);
+      assert(GetFocus() == browser);
+      assert(GetActiveWindow() == window);
+      assert(GetAncestor(GetFocus(), GA_ROOT) == window);
+      SetActiveWindow(other);
+      assert(UpdateWebViewHostPosition(view, host, i, i, 1.25));
+      assert(GetActiveWindow() == other); // Positioning cannot steal activation.
+    }
+  }
+  DestroyWindow(other);
   DestroyWindow(host);
   DestroyWindow(window);
-  std::cout << "WebView host position: " << checks << " checks passed\n";
+  std::cout << "WebView host: " << checks << " position checks, 40 focus cycles passed\n";
 }

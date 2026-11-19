@@ -59,6 +59,7 @@ list(APPEND PLUGIN_SOURCES
   "utils/util.h"
   "utils/flutter.h"
   "utils/webview_host_position.h"
+  "utils/webview_host.h"
   "utils/base64.cpp"
   "utils/base64.h"
   "types/channel_delegate.cpp"

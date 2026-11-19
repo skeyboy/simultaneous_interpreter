@@ -193,7 +193,7 @@ namespace flutter_inappwebview_plugin
     float scaleFactor_ = 1.0;
     std::optional<std::pair<double, double>> widgetPosition_;
     std::optional<int> positionDelegate_;
-    void updateHostPosition();
+    void updateHostPosition(bool ancestorChanged = false);
     POINT lastCursorPos_ = { 0, 0 };
     VirtualKeyState virtualKeys_;
 

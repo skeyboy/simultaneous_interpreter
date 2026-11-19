@@ -319,16 +319,22 @@ namespace flutter_inappwebview_plugin
       return result->Error(kErrorInvalidArgs);
     }
 
-    // setPointerButton: {"button": int, "isDown": bool}
+    // Button coordinates travel with the event: hover can be absent or stale
+    // after native focus changes, modal transitions, or a rapid click.
     if (method_name.compare(kMethodSetPointerButton) == 0) {
       const auto& map = std::get<flutter::EncodableMap>(*method_call.arguments());
 
       const auto button = map.find(flutter::EncodableValue("button"));
       const auto isDown = map.find(flutter::EncodableValue("isDown"));
-      if (button != map.end() && isDown != map.end()) {
+      const auto x = map.find(flutter::EncodableValue("x"));
+      const auto y = map.find(flutter::EncodableValue("y"));
+      if (button != map.end() && isDown != map.end() && x != map.end() && y != map.end()) {
         const auto buttonValue = std::get_if<int32_t>(&button->second);
         const auto isDownValue = std::get_if<bool>(&isDown->second);
-        if (buttonValue && isDownValue && view) {
+        const auto xValue = std::get_if<double>(&x->second);
+        const auto yValue = std::get_if<double>(&y->second);
+        if (buttonValue && isDownValue && xValue && yValue && view) {
+          view->setCursorPos(*xValue, *yValue);
           view->setPointerButtonState(
             static_cast<flutter_inappwebview_plugin::InAppWebViewPointerButton>(*buttonValue), *isDownValue);
           return result->Success();

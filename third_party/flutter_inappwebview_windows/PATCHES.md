@@ -66,12 +66,52 @@ Map the signed, fractional logical widget offset through the Flutter HWND's
 actual client origin with ClientToScreen, align the host's client origin, and
 call NotifyParentWindowPositionChanged. Subscribe to top-level geometry messages
 and resync before pointer button input; unregister the delegate on teardown.
-Keep the separate owned HWND required by the composition path. The host
-mirrors the root window's topmost state so dropdowns remain visible above
-floating windows, and unchanged geometry does not trigger redundant moves.
+The composition host is now a hidden child HWND (see the focus fix below).
+Its coordinates are mapped into its parent's client area; topmost state belongs
+to the app root, and unchanged geometry does not trigger redundant moves.
 Run `tool/test_windows_webview_position.ps1 -Workspace C:\si` to exercise window
 movement, frame switching, maximize/restore, topmost synchronization, negative
 positions and 100/125/150/200% scale inputs using real Win32 HWNDs.
+
+## Browser input deactivating the app
+
+The texture host was created with style 0. Passing Flutter's HWND as hWndParent
+therefore assigned an owner, rather than creating a child. WebView2 keyboard
+focus activated that hidden top-level host and deactivated the app. Subsequent
+Flutter clicks reactivated the app, producing repeated activation changes.
+This reproduces with real WebView2 composition controllers without any injected
+JS, both with and without topmost mode. Drag JS only calls the native move loop
+after a six-pixel mouse movement; ordinary clicks do not call it. Topmost updates
+already use SWP_NOACTIVATE.
+
+CreateWebViewHost now specifies WS_CHILD. Browser focus stays beneath the app's
+root HWND. Position updates use parent-client coordinates and SWP_NOZORDER for
+children. Notify WebView2 on ancestor geometry changes even when the child's
+local offset stays unchanged. The hidden host remains texture-backed.
+
+Run `tool/test_windows_webview_focus.ps1 -Workspace C:\si`: the same real
+WebView2 test first reproduces legacy activation loss, then verifies 40 input
+cycles on the fixed factory in normal/topmost modes. The position test also
+checks 40 focus cycles and that geometry updates leave another active window
+alone. No focus timers or forced foreground-window calls are added.
+
+## Single-click DOM focus after pointer/focus transitions
+
+The private button channel previously carried only button/isDown, so native
+SendMouseInput reused lastCursorPos_ from a separate hover/move message. A down
+or up without a preceding hover could hit the previous element instead of the
+current input/dialog control. Carry local x/y on down, up and cancellation, and
+update the native cursor in that same channel handler before forwarding the
+button. Touch retains its existing per-event coordinates.
+Remove the 50ms Flutter focus retry as well: a later focus selection must not
+be overridden by a timer left behind by an earlier WebView click. The regression
+selects another focus target inside that interval and fails with the old retry.
+
+The Flutter regression sends button events without hover and checks their own
+coordinates. The real WebView2 test now verifies DOM single-click focus and modal
+controls, both with and without the actual app drag/context-menu scripts. Wait
+for browser click delivery before reading DOM focus; native SendMouseInput
+success alone is insufficient to prove DOM event delivery.
 
 ## Null JavaScript handler replies and CMake dependency target
 

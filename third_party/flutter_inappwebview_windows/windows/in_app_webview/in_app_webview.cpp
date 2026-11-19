@@ -43,7 +43,7 @@ namespace flutter_inappwebview_plugin
         [this](HWND, UINT message, WPARAM, LPARAM) -> std::optional<LRESULT> {
           if (message == WM_MOVE || message == WM_SIZE ||
               message == WM_WINDOWPOSCHANGED || message == WM_DPICHANGED) {
-            updateHostPosition();
+            updateHostPosition(true);
           }
           return std::nullopt;
         });
@@ -1676,7 +1676,7 @@ namespace flutter_inappwebview_plugin
     updateHostPosition();
   }
 
-  void InAppWebView::updateHostPosition()
+  void InAppWebView::updateHostPosition(bool ancestorChanged)
   {
     if (!webViewController || !plugin || !plugin->registrar || !widgetPosition_) {
       return;
@@ -1686,7 +1686,7 @@ namespace flutter_inappwebview_plugin
     bool moved = false;
     if (succeededOrLog(webViewController->get_ParentWindow(&host)) &&
         UpdateWebViewHostPosition(plugin->registrar->GetView()->GetNativeWindow(),
-          host, widgetPosition_->first, widgetPosition_->second, scaleFactor_, &moved) && moved) {
+          host, widgetPosition_->first, widgetPosition_->second, scaleFactor_, &moved) && (moved || ancestorChanged)) {
       failedLog(webViewController->NotifyParentWindowPositionChanged());
     }
   }

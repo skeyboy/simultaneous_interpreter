@@ -45,6 +45,9 @@ class AssetWebView extends StatefulWidget {
 }
 
 class _AssetWebViewState extends State<AssetWebView> {
+  // Diagnostic A/B build: keep page/bridge JS, disable host interaction hooks.
+  static const disableInteractionScripts =
+      kDebugMode && bool.fromEnvironment('DISABLE_WEBVIEW_INTERACTION_SCRIPTS');
   final contextMenuKey = GlobalKey<WebContextMenuState>();
   bool failed = false;
   Color? webBackground;
@@ -543,7 +546,7 @@ class _AssetWebViewState extends State<AssetWebView> {
     onKeyEvent: onKeyEvent,
     child: WebContextMenu(
       key: contextMenuKey,
-      enabled: kDebugMode,
+      enabled: kDebugMode && !disableInteractionScripts,
       historyChanges: historyChanges,
       canGoBack: canNavigateBack,
       onRefresh: refreshCurrentPage,
@@ -580,11 +583,12 @@ class _AssetWebViewState extends State<AssetWebView> {
                     injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
                     forMainFrameOnly: true,
                   ),
-                UserScript(
-                  source: suppressPageContextMenuScript,
-                  injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
-                  forMainFrameOnly: true,
-                ),
+                if (!disableInteractionScripts)
+                  UserScript(
+                    source: suppressPageContextMenuScript,
+                    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                    forMainFrameOnly: true,
+                  ),
                 if (Platform.isWindows)
                   UserScript(
                     groupName: 'windows-flutter-env',
@@ -597,7 +601,8 @@ class _AssetWebViewState extends State<AssetWebView> {
                     injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
                     forMainFrameOnly: true,
                   ),
-                if (widget.onStartWindowDrag != null)
+                if (!disableInteractionScripts &&
+                    widget.onStartWindowDrag != null)
                   UserScript(
                     source: windowDragScript,
                     injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,

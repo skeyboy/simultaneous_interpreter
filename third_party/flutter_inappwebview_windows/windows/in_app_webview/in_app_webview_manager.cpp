@@ -11,6 +11,7 @@
 #include "../utils/log.h"
 #include "../utils/string.h"
 #include "../utils/vector.h"
+#include "../utils/webview_host.h"
 #include "../webview_environment/webview_environment_manager.h"
 #include "in_app_webview_manager.h"
 
@@ -107,14 +108,12 @@ namespace flutter_inappwebview_plugin
     auto keepAliveId = get_optional_fl_map_value<std::string>(*arguments, "keepAliveId");
     auto windowId = get_optional_fl_map_value<int64_t>(*arguments, "windowId");
 
-    RECT bounds;
-    GetClientRect(plugin->registrar->GetView()->GetNativeWindow(), &bounds);
-
-    auto hwnd = CreateWindowEx(0, windowClass_.lpszClassName, L"", 0, 0,
-      0, bounds.right - bounds.left, bounds.bottom - bounds.top,
-      plugin->registrar->GetView()->GetNativeWindow(),
-      nullptr,
-      windowClass_.hInstance, nullptr);
+    auto hwnd = CreateWebViewHost(plugin->registrar->GetView()->GetNativeWindow(),
+      windowClass_.lpszClassName, windowClass_.hInstance);
+    if (!hwnd) {
+      result_->Error("0", "Cannot create the WebView host window!");
+      return;
+    }
 
     if (keepAliveId.has_value() && map_contains(keepAliveWebViews, keepAliveId.value())) {
       auto webView = std::move(keepAliveWebViews.at(keepAliveId.value())->view);
