@@ -57,6 +57,7 @@ void main() {
         'logsTitle': t.logs.title.replaceAll(t.appTitle, '译员同传 Debug'),
         'showMain': t.native.showMain,
         'exit': t.native.exit,
+        'refreshPage': t.common.refreshPage,
       });
     }
     expect((calls.first.arguments as Map)['showMain'], 'Show main window');
