@@ -39,3 +39,23 @@ Web 清单记录 `routerType=hash`、入口 `/#/interpreter` 和独立 `interpre
 构建必须选择含本次 hash 入口支持的应用 SHA/分支。旧应用只有 history 入口，即使使用新工具构建 hash Web，也不能保证正确导航；SOURCE_BUILD 会固定历史应用和 Web 提交，不能用它替代新功能验收。
 
 验证包含：七种脚本的列举与命令校验、拒绝额外 shell 命令和 hooks、真实 npm 执行的跨平台适配与 ZIP 后处理、清单 hash 入口和 Dart 入口校验、Jenkins 目录刷新及 Active Choices 求值。
+
+## 同步及实际打包验收
+
+修复提交 `bd56f2936102e8c4fac1967e4725533f0878d692` 已推送到 `codex/zip-versioned-assets`。Jenkins 工具快照更新为 `6cb670045512072b94a0e8f210eff26996abce24ffe637eeb018d75a219610c9`，目录刷新任务 #2 成功，得到 78 个兼容 Web 分支。直接求值实际 WEB_SCRIPT 参数的 Active Choices 脚本，确认 test 分支七个 hash 构建选项均可选择。
+
+按用户指定 `WEB_BRANCH=test`、`WEB_SCRIPT=build:gray:hash` 执行三次 Release/universal 构建，均成功：
+
+| Jenkins | 应用版本 | 固定来源 | 安装器 |
+| --- | --- | --- | --- |
+| #22 | 2.3.9+22 | 修复 SHA，Web test SHA 首次解析 | [下载](http://192.168.0.37:18080/downloads/22/simultaneous-interpreter-2.3.9%2B22-windows-universal-release-setup.exe) |
+| #23 | 2.3.10+23 | SOURCE_BUILD=22，固定相同源码 | [下载](http://192.168.0.37:18080/downloads/23/simultaneous-interpreter-2.3.10%2B23-windows-universal-release-setup.exe) |
+| #24 | 2.3.8+24 | SOURCE_BUILD=23，按要求版本改为 2.3.8、build 加一 | [下载](http://192.168.0.37:18080/downloads/24/simultaneous-interpreter-2.3.8%2B24-windows-universal-release-setup.exe) |
+
+三次应用 SHA 均为上述修复提交，Web SHA 均为 `8d1e63b8f08572d75d44e6bfe23160899c44b133`，npm script 原始命令摘要一致。真实构建日志确认执行 npm run build:gray:hash 与 ZIP 后处理，资源清单入口为 `/#/interpreter`，profile 为 `interpreter-gray-hash`。
+
+三次均通过主流水线分析和测试、x64/ARM64 子任务启动及资源验证、通用安装器安装内容验证。桌面测试 59 项通过；hash 脚本策略及 npm 跨平台执行集成测试通过。三份最终安装器均核对归档 SHA-256，免登录下载 HEAD 返回 200。
+
+额外使用独立 AppId、相同测试安装路径与归档原始载荷执行两组真实覆盖安装：`2.3.9+22 → 2.3.10+23` 和 `2.3.10+23 → 2.3.8+24`。均确认实际 EXE 版本、33 个安装文件与输入一致，清除注入的旧 ZIP/散文件，Dart 按当前完整版本创建独立解压目录并保留旧版本缓存，本地 HTTP 服务成功返回 hash 资源身份。测试安装结束后卸载，不替换用户安装。
+
+范围为 ARM64 本机隔离安装、真实应用进程与静态服务验证；x64 启动通过 Windows 模拟运行，未做独立 x64 实机或人工页面功能验收。复现脚本、两组报告、安装日志及三个构建记录已归档至 #22/#23/#24 的 hash-version-validation 目录，见 [验收汇总](http://192.168.0.37:18080/job/simultaneous-interpreter/24/artifact/hash-version-validation/summary.json)。本文追加验收记录的提交晚于三份安装包，包内源码身份仍为 `bd56f29…`。
