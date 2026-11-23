@@ -11,6 +11,7 @@ import 'package:interpreter_webview/interpreter_webview.dart';
 
 import 'web_page_url.dart';
 import 'web_runtime_host.dart';
+import 'bundled_web_resources.dart';
 
 /// Host-owned initialization for local files or a web URL.
 class DesktopRuntime {
@@ -71,15 +72,16 @@ class DesktopRuntime {
     final canonical = await Directory(directory).resolveSymbolicLinks();
     final demo = !business && folder == null && configured.isEmpty;
     var profile = demo ? 'demo' : 'directory-${_directoryId(canonical)}';
+    BundledWebResources? resources;
     if (business) {
-      final metadata = jsonDecode(await manifest.readAsString()) as Map;
-      final expectedMode = WebRuntimeHost.mode == 'debug' ? 'debug' : 'release';
-      if (metadata['appMode'] != expectedMode) {
-        throw StateError('Web resource build mode mismatch');
-      }
-      profile = metadata['runtimeProfile'] as String;
+      resources = await BundledWebResources.load(
+        Directory(canonical),
+        mode: WebRuntimeHost.mode == 'debug' ? 'debug' : 'release',
+        expectedSha256: const String.fromEnvironment('WEB_RESOURCE_SHA256'),
+      );
+      profile = resources.profile;
     }
-    await _initialize(profile: profile);
+    await _initialize(profile: resources?.browserProfile ?? profile);
     final address = await WebRuntimeHost.channel.invokeMethod<String>(
       'acquire',
       {'directory': canonical, 'business': business, 'profile': profile},
@@ -106,6 +108,9 @@ class DesktopRuntime {
       data: {
         'url': DesktopWebRuntime.contentUri?.replace(query: '').toString(),
         'directory': canonical,
+        if (resources != null) 'resourceSha256': resources.resourceSha256,
+        if (resources != null) 'webCommit': resources.webCommit,
+        'browserProfile': resources?.browserProfile ?? profile,
       },
     );
   }

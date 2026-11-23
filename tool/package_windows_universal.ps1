@@ -168,7 +168,7 @@ Write-Host "Universal Windows installer: $installer"
 $repositoryUrl=$webIdentities[0].webRepositoryUrl
 if(-not $repositoryUrl){$repositoryUrl=(Get-Content -LiteralPath (Join-Path $root 'config/web-build.json') -Raw | ConvertFrom-Json).webRepositoryUrl}
 $webCommitUrl="$repositoryUrl/commit/$($webIdentities[0].webCommit)"
-@{version="$($x64.Version)+$($x64.BuildNumber)";buildMode=$BuildMode;architecture='universal';webBranch=$webIdentities[0].webBranch;webCommit=$webIdentities[0].webCommit;webCommitUrl=$webCommitUrl;webMode=$webIdentities[0].viteMode;installer=$installer;sha256=$hash} |
+@{version="$($x64.Version)+$($x64.BuildNumber)";buildMode=$BuildMode;architecture='universal';webBranch=$webIdentities[0].webBranch;webCommit=$webIdentities[0].webCommit;webResourceSha256=$webIdentities[0].resourceSha256;webCommitUrl=$webCommitUrl;webMode=$webIdentities[0].viteMode;installer=$installer;sha256=$hash} |
     ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $OutputDirectory "$packageName.result.json") -Encoding utf8
 Write-Host "Web branch: $($webIdentities[0].webBranch)"
 Write-Host "Web commit: $($webIdentities[0].webCommit)"

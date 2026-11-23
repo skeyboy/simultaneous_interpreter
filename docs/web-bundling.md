@@ -2,6 +2,8 @@
 
 应用 EXE 与安装器 EXE 的区别、Debug/Release 命令及通用包压缩见 [Windows 打包说明](windows-packaging-and-size.md)。
 
+资源更新不生效的链路诊断、已修复的调试同步问题及按内容版本加载方案见 [Asset 更新诊断](asset-update-diagnosis.md)。内置业务包现在启动时验证逐文件摘要，正式打包将资源摘要编译进宿主；WebView 缓存目录按资源内容隔离，业务数据继续使用稳定 profile。
+
 ## 约定
 
 Web 源码放在 `web/conference-translation-control`，由 `.gitmodules` 引用 GitHub 远程仓库。该目录必须是完整 Git checkout，包含 package.json、src 和有效 .git。单独复制 node_modules 不能作为构建输入；已有手工放入的非 Git 目录不会被脚本清理或覆盖。
@@ -69,7 +71,7 @@ Windows runner 的 TEMP 可能使用 `RUNNER~1` 等 8.3 短路径，而 Git 返�
 ./tool/run_windows.ps1 -Destination C:/si-web-serving -Demo
 ```
 
-普通 Debug 可复用已生成资源。共享盘复制排除 Web 源码、Git 元数据、node_modules，记录仅供构建使用的 build-source-context.json，后续本地脚本可读取真实 Git 仓库位置。此文件不进入安装包。
+普通 Debug 可复用已生成资源；显式传入 WebBranch/WebCommit/WebMode 时始终构建。共享盘复制排除 Web 源码、Git 元数据、node_modules，随后通过清单校验和整目录替换同步已有 Debug 业务资源。源包缺失但本地有旧包时给出警告，需 BuildWeb 才能更新。复制记录仅供构建使用的 build-source-context.json，后续本地脚本可读取真实 Git 仓库位置。此文件不进入安装包。业务资源更新后须完整停止并重新运行，热重载与页面刷新不执行 CMake 复制。
 
 正式打包在本地工作区执行，网络盘构建限制沿用既有规则：
 

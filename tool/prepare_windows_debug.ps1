@@ -28,6 +28,14 @@ if ($source.TrimEnd('\') -ine $destinationPath) {
     @{ appBranch = $sourceBranch; appCommit = $sourceCommit; webRepository = (Join-Path $source 'web/conference-translation-control') } |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $destinationPath 'build-source-context.json') -Encoding utf8
 }
+$sourceWeb = Join-Path $source 'apps/desktop/assets/web/debug'
+if ($source.TrimEnd('\') -ine $destinationPath -and (Test-Path -LiteralPath (Join-Path $sourceWeb 'web-build.json'))) {
+    # robocopy excludes generated assets. Replace the entire verified bundle,
+    # including removal of obsolete chunks, before the next Flutter build.
+    & (Join-Path $destinationPath 'tool/build_web.ps1') -Mode debug -PrebuiltWebDirectory $sourceWeb
+} elseif ($source.TrimEnd('\') -ine $destinationPath -and (Test-Path -LiteralPath (Join-Path $destinationPath 'apps/desktop/assets/web/debug/web-build.json'))) {
+    Write-Warning 'Source Debug Web bundle is absent; local Web resources were retained. To update business assets, use tool/run_windows.ps1 -BuildWeb with explicit WebBranch/WebMode (or WebCommit). Remote URL debugging does not use this bundle.'
+}
 $nugetDirectory = Join-Path $env:USERPROFILE 'Documents/developments/nuget'
 if (Test-Path (Join-Path $nugetDirectory 'nuget.exe')) {
     $env:PATH = "$nugetDirectory;$env:PATH"
