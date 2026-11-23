@@ -20,11 +20,17 @@ class BundledWebResources {
                   caseSensitive: false,
                 ).hasMatch(part),
           );
-  BundledWebResources._(this.profile, this.resourceSha256, this.webCommit);
+  BundledWebResources._(
+    this.profile,
+    this.resourceSha256,
+    this.webCommit,
+    this.hashRouter,
+  );
 
   final String profile;
   final String resourceSha256;
   final String webCommit;
+  final bool hashRouter;
 
   // Keep business persistence on the stable profile; rotate browser caches,
   // service workers and IndexedDB even for rebuilds of the same app version.
@@ -44,7 +50,10 @@ class BundledWebResources {
     if (manifest is! Map ||
         manifest['schemaVersion'] != 1 ||
         manifest['appMode'] != mode ||
-        manifest['entryPath'] != '/interpreter') {
+        manifest['entryPath'] !=
+            (manifest['routerType'] == 'hash'
+                ? '/#/interpreter'
+                : '/interpreter')) {
       invalid('manifest identity');
     }
     final profile = manifest['runtimeProfile'];
@@ -110,6 +119,11 @@ class BundledWebResources {
         invalid('file contents: ${entry['path']}');
       }
     }
-    return BundledWebResources._(profile, digest, commit);
+    return BundledWebResources._(
+      profile,
+      digest,
+      commit,
+      manifest['routerType'] == 'hash',
+    );
   }
 }

@@ -115,7 +115,10 @@ class DesktopRuntime {
       throw StateError('Runtime closed');
     }
     DesktopWebRuntime.contentUri = origin.replace(
-      path: business ? '/interpreter' : '/index.html',
+      path: business
+          ? (resources!.hashRouter ? '/' : '/interpreter')
+          : '/index.html',
+      fragment: resources?.hashRouter == true ? '/interpreter' : '',
     );
     DesktopWebRuntime.isBundledDemo = demo;
     await NativeShortcutTransport.instance.activateProfile(

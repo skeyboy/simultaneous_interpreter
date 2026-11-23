@@ -50,6 +50,20 @@ void main() {
     await writeBundle('old');
   });
   tearDown(() => directory.delete(recursive: true));
+  test(
+    'hash router identity accepts fragment entry and preserves router mode',
+    () async {
+      manifest['routerType'] = 'hash';
+      manifest['entryPath'] = '/#/interpreter';
+      await File('${directory.path}/web-build.json')
+          .writeAsString(jsonEncode(manifest));
+      expect((await load()).hashRouter, true);
+      manifest['entryPath'] = '/interpreter';
+      await File('${directory.path}/web-build.json')
+          .writeAsString(jsonEncode(manifest));
+      await expectLater(load(), throwsStateError);
+    },
+  );
 
   test('same content reuses browser identity; changed content rotates only browser profile', () async {
     final first = await load(expected: manifest['resourceSha256'] as String);

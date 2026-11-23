@@ -18,7 +18,14 @@
     "build:captioncube-cn-gray": {"viteMode": "captioncube-cn-gray"},
     "build:oem": {"viteMode": "oem"},
     "build:huoxing": {"viteMode": "huoxing"},
-    "build:captioncube": {"viteMode": "captioncube"}
+    "build:captioncube": {"viteMode": "captioncube"},
+    "build:hash": {"viteMode": "production", "routerType": "hash"},
+    "build:test:hash": {"viteMode": "development", "routerType": "hash"},
+    "build:gray:hash": {"viteMode": "gray", "routerType": "hash"},
+    "build:oem:hash": {"viteMode": "oem", "routerType": "hash"},
+    "build:huoxing:hash": {"viteMode": "huoxing", "routerType": "hash"},
+    "build:captioncube:hash": {"viteMode": "captioncube", "routerType": "hash"},
+    "build:cn-test:hash": {"viteMode": "cn-dev", "routerType": "hash"}
   },
   "rules": [
     {"appBranch": "main", "appMode": "release", "webBranch": "test_yz_2.3.8", "viteMode": "production"},

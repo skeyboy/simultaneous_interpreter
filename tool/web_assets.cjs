@@ -7,7 +7,7 @@ const {spawnSync} = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const cache = require('./web_build_cache.cjs');
 const zip = require('./web_zip.cjs');
-const {resolveScript} = require('./web_script_policy.cjs');
+const {resolveScript,runtimeCommand} = require('./web_script_policy.cjs');
 let timings = [];
 function timed(name, action) {
   const start = performance.now();
@@ -52,7 +52,7 @@ function tree(directory) {
 }
 function verify(directory, mode) {
   const manifest = readJson(path.join(directory, 'web-build.json'));
-  if (manifest.schemaVersion !== 1 || manifest.appMode !== mode || manifest.entryPath !== '/interpreter' ||
+  if (manifest.schemaVersion !== 1 || manifest.appMode !== mode || manifest.entryPath !== (manifest.routerType === 'hash' ? '/#/interpreter' : '/interpreter') ||
       !/^[a-zA-Z0-9_-]{1,80}$/.test(manifest.runtimeProfile) || !/^[0-9a-f]{40}$/.test(manifest.webCommit)) throw new Error('Invalid Web artifact identity');
   if (manifest.packageFormat === 'zip-v1') {
     if (JSON.stringify(files(directory)) !== JSON.stringify(['web-build.json','web.zip'])) throw Error('Unexpected files beside Web ZIP');
@@ -284,9 +284,18 @@ function main(options) {
   });
   const dist = path.join(working,'dist');
   if (npmScript) {
+    // POSIX inline env assignments are invalid in Windows cmd.exe. Adapt only
+    // this verified script in the disposable checkout, keeping its original
+    // command/SHA in provenance and passing the exact env through spawn.
+    const packageFile=path.join(snapshot,'package.json'), originalPackage=fs.readFileSync(packageFile);
+    const adapted=JSON.parse(originalPackage);adapted.scripts[npmScript.name]=runtimeCommand(npmScript);
+    fs.writeFileSync(packageFile,JSON.stringify(adapted,null,2));
+    if(npmScript.postBuild)fs.mkdirSync(path.join(snapshot,'scripts/zip'),{recursive:true});
+    try {
     timed('npm-script', () => run(npm, ['run', npmScript.name], {
-      cwd:snapshot, stdio:'inherit', shell:process.platform==='win32', env:{...process.env,VITE_ROUTER_TYPE:'history'}
+      cwd:snapshot, stdio:'inherit', shell:process.platform==='win32', env:{...process.env,VITE_ROUTER_TYPE:npmScript.routerType || 'history',...(npmScript.showConsole?{VITE_SHOW_CONSOLE:'true'}:{})}
     }));
+    } finally {fs.writeFileSync(packageFile,originalPackage);}
     const output = path.join(snapshot,'dist');
     if (!fs.existsSync(path.join(output,'index.html'))) throw Error('npm script did not produce dist/index.html');
     if (fs.existsSync(dist)) fs.rmSync(dist, {recursive:true,force:true});
@@ -297,7 +306,8 @@ function main(options) {
   const resource = tree(dist);
   const remote=git(source,['remote','get-url','origin']).replace(/^git@github.com:/,'https://github.com/').replace(/\.git$/,'');
   const remoteUrl=new URL(remote);remoteUrl.username='';remoteUrl.password='';
-  const manifest = {schemaVersion:1,appMode:mode,viteMode,entryPath:'/interpreter',runtimeProfile:`interpreter-${viteMode}`,webRepositoryUrl:remoteUrl.toString().replace(/\/$/,''),
+  const routerType=npmScript?.routerType || 'history';
+  const manifest = {schemaVersion:1,appMode:mode,viteMode,routerType,entryPath:routerType==='hash'?'/#/interpreter':'/interpreter',runtimeProfile:`interpreter-${viteMode}${routerType==='hash'?'-hash':''}`,webRepositoryUrl:remoteUrl.toString().replace(/\/$/,''),
     appBranch,appCommit:context.appCommit || git(root,['rev-parse','HEAD']),webBranch:branch||null,webCommit:commit,nodeVersion:process.versions.node,npmVersion,npmScript,
     cacheKey:key,lockfileSha256:hash(fs.readFileSync(path.join(snapshot,'package-lock.json'))),builtAtUtc:new Date().toISOString(),...resource};
   fs.writeFileSync(path.join(dist,'web-build.json'),JSON.stringify(manifest,null,2)+'\n');

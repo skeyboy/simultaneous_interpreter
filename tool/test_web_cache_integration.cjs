@@ -24,9 +24,10 @@ try{
   const npm=process.platform==='win32'?'npm.cmd':'npm';
   const npmVersion=run(npm,['--version'],fixture);
   for(const file of ['web_assets.cjs','web_zip.cjs','web_build_cache.cjs','web_script_policy.cjs'])write(path.join(host,'tool',file),fs.readFileSync(path.join(__dirname,file)));
-  write(path.join(host,'config/web-build.json'),JSON.stringify({nodeMajor:Number(process.versions.node.split('.')[0]),npmMajor:Number(npmVersion.split('.')[0]),rules:[],npmScripts:{build:{viteMode:'production'},'build:test':{viteMode:'development'}}}));
+  write(path.join(host,'config/web-build.json'),JSON.stringify({nodeMajor:Number(process.versions.node.split('.')[0]),npmMajor:Number(npmVersion.split('.')[0]),rules:[],npmScripts:{build:{viteMode:'production'},'build:test':{viteMode:'development'},'build:hash':{viteMode:'production',routerType:'hash'}}}));
   write(path.join(host,'build-source-context.json'),JSON.stringify({appBranch:'main',appCommit:'a'.repeat(40),webRepository:source}));
-  write(path.join(source,'package.json'),JSON.stringify({name:'cache-fixture',version:'1.0.0',scripts:{build:'vite build --mode production','build:test':'vite build --mode development'},dependencies:{vite:'file:vendor/vite'}}));
+  write(path.join(source,'package.json'),JSON.stringify({name:'cache-fixture',version:'1.0.0',scripts:{build:'vite build --mode production','build:test':'vite build --mode development','build:hash':'VITE_ROUTER_TYPE=hash vite build --mode production && node scripts/zip-dist.js'},dependencies:{vite:'file:vendor/vite'}}));
+  write(path.join(source,'scripts/zip-dist.js'),`const fs=require('fs'),assert=require('assert');assert.equal(process.env.VITE_ROUTER_TYPE,'hash');fs.writeFileSync('dist/hash-post-build.txt','executed');fs.writeFileSync('scripts/zip/dist.zip','fixture');`);
   write(path.join(source,'vendor/vite/package.json'),JSON.stringify({name:'vite',version:'1.0.0',bin:{vite:'bin/vite.js'}}));
   write(path.join(source,'vendor/vite/bin/vite.js'),`#!/usr/bin/env node\nconst fs=require('fs'),path=require('path');const index=process.argv.indexOf('--outDir');const out=index<0?'dist':process.argv[index+1];fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'index.html'),fs.readFileSync('src/input.txt'));`);
   write(path.join(source,'src/input.txt'),'first-source');
@@ -50,6 +51,12 @@ try{
   assert.equal(JSON.parse(fs.readFileSync(path.join(scripted.artifact,'web-build.json'))).npmScript.name,'build');
   assert.notEqual(scripted.timing.cacheKey,cold.timing.cacheKey);
   assert.equal(build('scripted-warm','another-terminal',cache,'build').timing.cacheHit,false);
+  const hashBuild=build('hash-router','hash-terminal',cache,'build:hash');
+  const hashManifest=JSON.parse(fs.readFileSync(path.join(hashBuild.artifact,'web-build.json')));
+  assert.equal(hashManifest.entryPath,'/#/interpreter');assert.equal(hashManifest.routerType,'hash');
+  assert.equal(hashManifest.runtimeProfile,'interpreter-production-hash');
+  assert.equal(fs.readFileSync(path.join(hashBuild.artifact,'hash-post-build.txt'),'utf8'),'executed');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(source,'package.json'))).scripts['build:hash'],'VITE_ROUTER_TYPE=hash vite build --mode production && node scripts/zip-dist.js');
   assert.throws(()=>build('wrong-environment','trace',cache,'build:test'),/disagree/);
   assert.equal(fs.readFileSync(path.join(warm.artifact,'index.html'),'utf8'),'first-source');
   write(path.join(cache,'artifacts',cold.timing.cacheKey,'index.html'),'stale cached output');
