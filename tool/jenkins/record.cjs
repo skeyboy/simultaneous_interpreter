@@ -3,6 +3,14 @@ const path = require('node:path');
 const {git,atomicJson} = require('./catalog.cjs');
 const {resolveScript} = require('../web_script_policy.cjs');
 function read(file) { return JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'')); }
+function validateWebRuntime(app) {
+  const file=path.join(app,'apps/desktop/web-runtime.json');
+  let capability;
+  try { capability=read(file); } catch { }
+  if(capability?.schemaVersion!==1 || !Array.isArray(capability.packageFormats) || !capability.packageFormats.includes('zip-v1')) {
+    throw Error('Application/CI Web format incompatibility: this CI packages zip-v1, but the selected application does not declare ZIP runtime support in apps/desktop/web-runtime.json. Select a current main commit or use a CI snapshot matching the historical application.');
+  }
+}
 function allocateVersion(app,version) {
   const {spawnSync}=require('node:child_process');
   const command='. $env:SI_ALLOCATOR_SCRIPT; $identity=Resolve-WindowsPackageVersion -Workspace $env:SI_ALLOCATOR_WORKSPACE -ReleaseVersion $env:SI_ALLOCATOR_VERSION -StateDirectory $env:SI_ALLOCATOR_STATE; [Console]::WriteLine(($identity | ConvertTo-Json -Compress))';
@@ -87,6 +95,9 @@ function resolve(workspace, ciRoot) {
   if(fs.existsSync(app)) throw Error('Application directory already exists; use a clean build workspace');
   const appSelector=previous ? previous.appCommit : (requested.appRef.match(/^[0-9a-f]{40}$/) ? requested.appRef : `refs/heads/${requested.appRef}`);
   const appCommit=checkoutSource(process.env.SI_APP_REPOSITORY,process.env.SI_APP_REFERENCE,appSelector,app,'app');
+  // Validate the selected application itself before overlaying CI tools,
+  // building Web resources, allocating a version or scheduling native jobs.
+  validateWebRuntime(app);
   const web=path.join(workspace,'web-source');
   const webCommit=checkoutSource(config.webRepositoryUrl+'.git',process.env.SI_CATALOG_GIT,previous ? previous.webCommit : `refs/heads/${requested.webBranch}`,web,'web');
   if(!/^[0-9a-f]{40}$/.test(webCommit)) throw Error('Invalid Web commit');
@@ -101,11 +112,11 @@ function resolve(workspace, ciRoot) {
   const record={schemaVersion:1,buildId:process.env.BUILD_NUMBER,sourceBuild:sourceBuild||null,status:'resolved',startedAt:new Date().toISOString(),
     appBranch:previous?.appBranch||requested.appRef,appCommit,webBranch:requested.webBranch,webCommit,buildMode:requested.buildMode,npmScript,
     version,buildNumber,fullVersion:`${version}+${buildNumber}`,architecture:process.env.TARGET_ARCH||'arm64',startupMode:'bundled-assets',
-    pipelineRevision:process.env.SI_PIPELINE_REVISION,buildUrl:process.env.BUILD_URL};
+    pipelineRevision:process.env.SI_PIPELINE_REVISION,webPackageFormat:'zip-v1',buildUrl:process.env.BUILD_URL};
   if(!['x64','arm64','universal'].includes(record.architecture)) throw Error('Invalid architecture');
   atomicJson(path.join(workspace,'build-record.json'),record);
   atomicJson(path.join(process.env.SI_RECORDS,`${record.buildId}.json`),record);
   console.log(`Resolved ${record.fullVersion} ${record.buildMode}; app ${appCommit}; Web ${webCommit}; npm ${npmScript.name}`);
 }
 if(require.main===module) {try {resolve(process.argv[2],process.argv[3]);} catch(error){console.error(error.message);process.exitCode=1;}}
-module.exports={resolve,ensureSnapshot};
+module.exports={resolve,ensureSnapshot,validateWebRuntime};

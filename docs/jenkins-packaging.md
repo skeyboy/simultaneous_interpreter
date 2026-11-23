@@ -67,6 +67,8 @@ node tool/jenkins/download-plugins.cjs C:/si-jenkins
 
 Rebuild 按钮可以复用和修改参数，但仅重填原分支不保证源码不变。需要固定源码时必须填写 `SOURCE_BUILD`。记录保存在每次构建归档及 `C:\si-jenkins\records\<编号>.json`。原记录、对应 commit、外部依赖与工具快照应长期保留；目前重建使用当前已部署工具策略，记录其 revision，不能承诺字节级一致。原始 SHA 不可用或 script 不再被策略支持时明确失败，不回退到分支最新版本。
 
+当前工具将 Web 打包为 `zip-v1`，因此选中的应用源码必须通过 `apps/desktop/web-runtime.json`（schemaVersion=1、packageFormats 包含 zip-v1）声明运行时支持。解析应用 SHA 后、构建 Web 和分配版本前即检查该约定，缺失或不兼容时明确失败。重建只支持目录资源的旧应用时，应使用相匹配的旧 CI 工具，而不能将当前 ZIP 工具覆盖到旧运行时。启动检查的预期/实际资源身份、进程退出状态和标准输出/错误日志归档到子任务 `input/diagnostics/smoke`。
+
 应用 build number 由总流水线调用现有 Windows 版本分配器一次分配，与本机手动打包共用 LOCALAPPDATA/SimultaneousInterpreter/packaging 中的原子计数器，最大 65535。它与 Jenkins BUILD_NUMBER（构建记录编号）是两个不同字段。子流水线不另行分配版本；所有架构使用同一完整版本与 Web 资源。迁移时应备份计数器、records 和 Jenkins 任务编号。
 
 ## npm scripts 策略

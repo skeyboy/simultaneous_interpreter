@@ -32,6 +32,11 @@ $record=Get-Content "$nativeRoot/build-record.json" -Raw|ConvertFrom-Json
 if($Phase -eq 'diagnostics'){
     New-Item -ItemType Directory -Force "$inputRoot/diagnostics"|Out-Null
     Copy-Item "$nativeRoot/app/build/package-preflight/*" "$inputRoot/diagnostics" -Recurse -Force -ErrorAction SilentlyContinue
+    if(Test-Path "$inputRoot/smoke") {
+        New-Item -ItemType Directory -Force "$inputRoot/diagnostics/smoke"|Out-Null
+        Get-ChildItem "$inputRoot/smoke" -File | Where-Object Extension -in '.json','.log' |
+            Copy-Item -Destination "$inputRoot/diagnostics/smoke" -Force
+    }
     return
 }
 if($Phase -eq 'build'){
