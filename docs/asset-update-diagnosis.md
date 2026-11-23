@@ -343,3 +343,46 @@ F5 前如需同步业务资源，先在真实 Git 工作区执行 `build_web.ps1
 本次结果：本地隔离目录中的相关桌面测试 7 项、web_server 测试 12 项通过；修改的 Dart 文件静态检查无问题，PowerShell 语法、调试同步/参数、Web artifact/cache、应用版本分配回归均通过。新 Dart 校验器也读取并验证了 `C:/si` 的真实 229 文件资源包，摘要与 Node 工具一致；本机 JIT 探测耗时约 3.9 秒（非 Release 性能基准），全量校验是明确的启动成本，副 engine 启动也会验证自己的加载目录。
 
 文档补充验证：6 张图均通过 Mermaid 解析，3 份涉及文档的代码围栏与本地文件链接检查通过；安装交接、退出码及启动顺序已对照 `service.dart`、`native_app_update.dart`、`update_channel.cpp`、`update_helper.cpp`、`installer.iss` 和宿主启动代码核对。本次仅修改文档，没有执行真实安装。
+
+## Jenkins 实际打包与安装验证（2026-11-23）
+
+后续执行已完成打包和隔离安装，更新此前“未生成新 EXE”的验证范围。修复先推送到 GitHub 分支 `codex/fix-versioned-web-assets`，再参照 [Jenkins #15](http://192.168.0.37:18080/job/simultaneous-interpreter/15/) 的参数执行 [Jenkins #18](http://192.168.0.37:18080/job/simultaneous-interpreter/18/)，最终结果为 **SUCCESS**。
+
+| 身份 | 本次实际值 |
+| --- | --- |
+| 应用源码 | `5dcb706250420041aefc2437d12ef57aa3569d7b`，包含资源修复 `0326dea` |
+| Web 参数 | `WEB_BRANCH=gray`、`BUILD_MODE=release`、`WEB_SCRIPT=build:gray` |
+| 架构与版本 | `TARGET_ARCH=universal`、`APP_VERSION=2.3.8`；分配完整版本 `2.3.8+19` |
+| Web 实际 SHA | `00aae79d36a8178c978740461dbacc2a6a5f50de`，本次解析的 gray 最新提交 |
+| 资源内容 | 229 文件；`00009f2472fac00c9a7c4d18a950c9a7fc8771a421250d7ec3be8869e810f880` |
+| CI 工具快照 | `b3156ad7ee83556ed35017ee3ef2907aa327dbabed875a52ddfb2b8849be2539` |
+| 子流水线 | x64 #8、ARM64 #7，均 SUCCESS |
+| 最终通用安装器 SHA-256 | `81a6bc3674c2c87b3751e8cea59a9b05854498301c5ab336f99981091ebad941` |
+
+本次没有设置 SOURCE_BUILD=15，因为该选项会锁定旧应用 SHA，无法构建本次修复。复用的是 #15 的环境、模式、script、目标架构和应用版本参数，APP_REF 使用完整修复 SHA。最初排队的 #17 使用了短 SHA，已在执行前取消；有效打包和验收结果均属于 #18。
+
+Jenkins 的 resolve 阶段会用管理员部署的工具快照覆盖应用 checkout 中的 tool。因此本次在旧工具快照基础上，仅叠加 Git 中已提交的相关修复脚本，生成新的独立快照并切换构建节点环境；没有修改旧快照，也没有将本地未提交的 Jenkins 配置改动混入打包。Jenkins 构建节点起初离线，启动 agent 并恢复连接后继续执行。
+
+| 验证层次 | 实际结果 |
+| --- | --- |
+| 主流水线 | 统一分析、代码生成与测试通过；冻结相同 Web 输入交给两个架构 |
+| 双架构实际产物 | x64 和 ARM64 的打包、内置 HTTP 资源启动、端口复用和冲突回退通过；本机 ARM64，x64 启动属于 Windows 模拟运行，非独立 x64 实机 |
+| 通用安装器 | 流水线用独立 AppId 安装，确认只安装本机 ARM64 载荷；261 个文件与输入逐字节一致，并完成卸载 |
+| 新 EXE 摘要门禁 | 正常包启动成功；额外旧文件、被修改入口、重新计算清单但不匹配 EXE 绑定摘要的包均被拒绝启动 HTTP 服务；恢复原包后重新启动成功 |
+| 内容版本浏览器目录 | 正常及恢复原包的实际 WebView2 进程均使用预期的 `bundle-<hash>` 用户目录；不同内容派生不同身份另由单元测试验证 |
+| 覆盖安装旧资源清理 | 同模板与归档载荷编译独立 AppId 安装器；首次安装后注入旧 chunk、旧模式目录并修改入口，再安装，旧资源被移除，261 个文件恢复为输入原始内容 |
+| 安装后运行 | 对已安装载荷的隔离副本执行真实 EXE 启动；端口 40200 首次/复用成功，占用后使用 40201，匿名 HTML 返回 403；测试安装已卸载 |
+| helper 生命周期 | ARM64 原生编译后 5 项 CTest 通过，覆盖握手、分段读取、测试安装器安装/重启、启动失败保留父进程和更新安全检查 |
+| 下载交付 | 归档安装器 SHA-256 与发布记录一致；免登录下载链接 HTTP HEAD 返回 200，文件大小 62,954,580 字节 |
+
+补充验证没有覆盖真实业务页面发起远程更新、人工点击正式安装向导、系统提权/系统重启、跨安装布局迁移及原生 x64 机器验收。helper 生命周期使用无副作用测试安装器；真实文件安装使用隔离 AppId 的同模板安装器；资源拒绝与浏览器目录验证使用归档应用 EXE 的隔离副本。没有替换用户当前正式安装。
+
+结果与复现脚本已补充归档到 #18 的 `asset-validation/`，包括摘要、完整资源清单、测试脚本、覆盖安装日志和 CTest 日志：
+
+- [补充验证汇总](http://192.168.0.37:18080/job/simultaneous-interpreter/18/artifact/asset-validation/summary.json)
+- [真实 EXE 资源门禁报告](http://192.168.0.37:18080/job/simultaneous-interpreter/18/artifact/asset-validation/integrity-runtime/report.json)
+- [覆盖安装报告](http://192.168.0.37:18080/job/simultaneous-interpreter/18/artifact/asset-validation/upgrade-install/report.json)
+- [流水线通用包安装报告](http://192.168.0.37:18080/job/simultaneous-interpreter/18/artifact/artifacts/universal-install.json)
+- [通用安装器下载](http://192.168.0.37:18080/downloads/18/simultaneous-interpreter-2.3.8%2B19-windows-universal-release-setup.exe)
+
+本节是构建后追加的验收记录；其文档提交不是 #18 的应用源码提交，安装包的源码身份仍以上表完整 SHA 为准。
