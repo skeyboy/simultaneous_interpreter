@@ -12,6 +12,8 @@ import 'package:interpreter_webview/interpreter_webview.dart';
 import 'web_page_url.dart';
 import 'web_runtime_host.dart';
 import 'bundled_web_resources.dart';
+import 'versioned_web_bundle.dart';
+import 'platform/windows/native_app_update.dart';
 
 /// Host-owned initialization for local files or a web URL.
 class DesktopRuntime {
@@ -61,7 +63,7 @@ class DesktopRuntime {
         'Bundled Web resources are missing. Build with tool/package_windows.ps1.',
       );
     }
-    final directory =
+    var directory =
         folder ??
         (configured.isNotEmpty
             ? configured
@@ -69,19 +71,40 @@ class DesktopRuntime {
             ? bundled
             : base);
     DesktopWebRuntime.isBundledBusiness = business;
+    PreparedWebBundle? prepared;
+    if (business) {
+      final info = await NativeAppUpdate.channel
+          .invokeMapMethod<String, dynamic>('info');
+      final support = Platform.environment['LOCALAPPDATA'];
+      if (info == null || support == null) {
+        throw StateError('Installed application identity unavailable');
+      }
+      prepared = await VersionedWebBundle.prepare(
+        assets: Directory(bundled),
+        cacheRoot: Directory('$support/SimultaneousInterpreter/web'),
+        mode: WebRuntimeHost.mode == 'debug' ? 'debug' : 'release',
+        version: '${info['version']}+${info['buildNumber']}',
+        expectedResourceSha256: const String.fromEnvironment(
+          'WEB_RESOURCE_SHA256',
+        ),
+        expectedArchiveSha256: const String.fromEnvironment(
+          'WEB_ARCHIVE_SHA256',
+        ),
+      );
+      directory = prepared.directory.path;
+    }
     final canonical = await Directory(directory).resolveSymbolicLinks();
     final demo = !business && folder == null && configured.isEmpty;
     var profile = demo ? 'demo' : 'directory-${_directoryId(canonical)}';
     BundledWebResources? resources;
     if (business) {
-      resources = await BundledWebResources.load(
-        Directory(canonical),
-        mode: WebRuntimeHost.mode == 'debug' ? 'debug' : 'release',
-        expectedSha256: const String.fromEnvironment('WEB_RESOURCE_SHA256'),
-      );
+      resources = prepared!.resources;
       profile = resources.profile;
     }
-    await _initialize(profile: resources?.browserProfile ?? profile);
+    final browserProfile = resources == null
+        ? profile
+        : '${resources.browserProfile}-${_directoryId(Platform.resolvedExecutable).padLeft(8, '0')}';
+    await _initialize(profile: browserProfile);
     final address = await WebRuntimeHost.channel.invokeMethod<String>(
       'acquire',
       {'directory': canonical, 'business': business, 'profile': profile},
@@ -108,9 +131,10 @@ class DesktopRuntime {
       data: {
         'url': DesktopWebRuntime.contentUri?.replace(query: '').toString(),
         'directory': canonical,
+        if (prepared != null) 'extractedVersion': prepared.version,
         if (resources != null) 'resourceSha256': resources.resourceSha256,
         if (resources != null) 'webCommit': resources.webCommit,
-        'browserProfile': resources?.browserProfile ?? profile,
+        'browserProfile': browserProfile,
       },
     );
   }

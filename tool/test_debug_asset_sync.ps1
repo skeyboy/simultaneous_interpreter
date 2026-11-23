@@ -8,7 +8,7 @@ function global:flutter { $global:LASTEXITCODE = 0 }
 function global:nuget { $global:LASTEXITCODE = 0 }
 try {
     New-Item -ItemType Directory -Force -Path "$source/tool", "$source/apps/desktop", "$source/apps/desktop/assets/web/debug", "$destination/apps/desktop/assets/web/debug/static" | Out-Null
-    foreach ($name in @('prepare_windows_debug.ps1','build_web.ps1','web_assets.cjs','web_build_cache.cjs','web_script_policy.cjs')) {
+    foreach ($name in @('prepare_windows_debug.ps1','build_web.ps1','web_assets.cjs','web_zip.cjs','web_build_cache.cjs','web_script_policy.cjs')) {
         Copy-Item -LiteralPath "$root/tool/$name" -Destination "$source/tool/$name"
     }
     [IO.File]::WriteAllText("$source/apps/desktop/pubspec.yaml", "name: fixture`n")
@@ -17,6 +17,7 @@ try {
     & git -C $source -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet -m fixture
     if ($LASTEXITCODE -ne 0) { throw 'Fixture Git initialization failed' }
     [IO.File]::WriteAllText("$destination/apps/desktop/assets/web/debug/static/obsolete.js", 'old')
+    [IO.File]::WriteAllText("$destination/apps/desktop/assets/web/debug/old-version.zip", 'old archive')
     [IO.File]::WriteAllText("$source/apps/desktop/assets/web/debug/index.html", '<html>new bundle</html>')
     $env:SI_ASSET_FIXTURE = $source
     & node -e 'const fs=require("fs"),p=require("path"),r=process.env.SI_ASSET_FIXTURE;const {tree}=require(p.join(r,"tool/web_assets.cjs"));const d=p.join(r,"apps/desktop/assets/web/debug");fs.writeFileSync(p.join(d,"web-build.json"),JSON.stringify({schemaVersion:1,appMode:"debug",entryPath:"/interpreter",runtimeProfile:"interpreter-development",webCommit:"a".repeat(40),...tree(d)}));'
@@ -25,7 +26,9 @@ try {
     & node "$root/tool/web_assets.cjs" verify --mode debug --artifact "$destination/apps/desktop/assets/web/debug"
     if ($LASTEXITCODE -ne 0) { throw 'Copied bundle validation failed' }
     if (Test-Path -LiteralPath "$destination/apps/desktop/assets/web/debug/static/obsolete.js") { throw 'Stale chunk survived preparation' }
-    if ((Get-Content -LiteralPath "$destination/apps/desktop/assets/web/debug/index.html" -Raw) -ne '<html>new bundle</html>') { throw 'New entry was not copied' }
+    if (Test-Path -LiteralPath "$destination/apps/desktop/assets/web/debug/old-version.zip") { throw 'Old ZIP survived preparation' }
+    if (-not (Test-Path "$destination/apps/desktop/assets/web/debug/web.zip")) { throw 'ZIP was not copied' }
+    if (Test-Path "$destination/apps/desktop/assets/web/debug/index.html") { throw 'Loose business assets survived ZIP installation' }
     Write-Host 'Debug preparation replaces business resources and removes stale chunks.'
     # Existing artifacts must not cause explicit source selections to be ignored.
     Copy-Item -LiteralPath "$root/tool/run_windows.ps1" -Destination "$source/tool/run_windows.ps1"

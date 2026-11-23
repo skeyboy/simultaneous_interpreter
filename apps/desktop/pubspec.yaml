@@ -17,6 +17,7 @@ dependencies:
   interpreter_core: any
   interpreter_app_update: any
   crypto: ^3.0.7
+  archive: ^4.6.0
   interpreter_logging: any
   interpreter_web_bridge: any
   interpreter_webview: any

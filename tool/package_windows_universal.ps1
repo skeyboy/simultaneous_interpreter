@@ -117,6 +117,8 @@ foreach ($payload in @($x64, $arm64)) {
     if ($LASTEXITCODE -ne 0) { throw "Invalid Web resources in $($payload.Architecture) payload." }
     $webIdentities += ($identityJson | ConvertFrom-Json)
 }
+if (@($webIdentities | Where-Object packageFormat -ne 'zip-v1').Count) { throw 'Universal payloads must contain ZIP Web resources. Rebuild legacy packages.' }
+if ($webIdentities[0].archiveSha256 -ne $webIdentities[1].archiveSha256) { throw 'Both architectures must contain the identical Web ZIP.' }
 if ($webIdentities[0].webCommit -ne $webIdentities[1].webCommit -or $webIdentities[0].resourceSha256 -ne $webIdentities[1].resourceSha256 -or $webIdentities[0].runtimeProfile -ne $webIdentities[1].runtimeProfile) {
     throw 'Both architectures must contain the same Web commit, environment and resource digest.'
 }
@@ -168,7 +170,7 @@ Write-Host "Universal Windows installer: $installer"
 $repositoryUrl=$webIdentities[0].webRepositoryUrl
 if(-not $repositoryUrl){$repositoryUrl=(Get-Content -LiteralPath (Join-Path $root 'config/web-build.json') -Raw | ConvertFrom-Json).webRepositoryUrl}
 $webCommitUrl="$repositoryUrl/commit/$($webIdentities[0].webCommit)"
-@{version="$($x64.Version)+$($x64.BuildNumber)";buildMode=$BuildMode;architecture='universal';webBranch=$webIdentities[0].webBranch;webCommit=$webIdentities[0].webCommit;webResourceSha256=$webIdentities[0].resourceSha256;webCommitUrl=$webCommitUrl;webMode=$webIdentities[0].viteMode;installer=$installer;sha256=$hash} |
+@{version="$($x64.Version)+$($x64.BuildNumber)";buildMode=$BuildMode;architecture='universal';webBranch=$webIdentities[0].webBranch;webCommit=$webIdentities[0].webCommit;webResourceSha256=$webIdentities[0].resourceSha256;webArchiveSha256=$webIdentities[0].archiveSha256;webCommitUrl=$webCommitUrl;webMode=$webIdentities[0].viteMode;installer=$installer;sha256=$hash} |
     ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $OutputDirectory "$packageName.result.json") -Encoding utf8
 Write-Host "Web branch: $($webIdentities[0].webBranch)"
 Write-Host "Web commit: $($webIdentities[0].webCommit)"

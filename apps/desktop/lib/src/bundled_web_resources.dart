@@ -5,6 +5,21 @@ import 'package:crypto/crypto.dart';
 
 /// Verifies the disk-served bundle before a browser or HTTP server can use it.
 class BundledWebResources {
+  static bool safePath(String path) =>
+      !path.contains(RegExp(r'[\\:\x00-\x1f<>"|?*]')) &&
+      path
+          .split('/')
+          .every(
+            (part) =>
+                part.isNotEmpty &&
+                part != '.' &&
+                part != '..' &&
+                !RegExp(r'[. ]$').hasMatch(part) &&
+                !RegExp(
+                  r'^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)',
+                  caseSensitive: false,
+                ).hasMatch(part),
+          );
   BundledWebResources._(this.profile, this.resourceSha256, this.webCommit);
 
   final String profile;
@@ -57,10 +72,7 @@ class BundledWebResources {
       final path = entry['path'];
       final hash = entry['sha256'];
       if (path is! String ||
-          path.contains(RegExp(r'[\\:\x00]')) ||
-          path
-              .split('/')
-              .any((part) => part.isEmpty || part == '.' || part == '..') ||
+          !safePath(path) ||
           path == 'web-build.json' ||
           !paths.add(path) ||
           hash is! String ||

@@ -47,7 +47,9 @@ function Assert-PackageSourcePaths([string]$Directory, [string[]]$RelativePaths)
 
 function Assert-PackageWebPaths([string]$WebDirectory, [string]$Bundle, [string]$BuildMode) {
     $manifest = Get-Content -LiteralPath (Join-Path $WebDirectory 'web-build.json') -Raw | ConvertFrom-Json
-    $paths = @($manifest.files | ForEach-Object { "data/flutter_assets/assets/web/$BuildMode/$($_.path)" })
+    $paths = if ($manifest.packageFormat -eq 'zip-v1') {
+        @("data/flutter_assets/assets/web/$BuildMode/web.zip", "data/flutter_assets/assets/web/$BuildMode/web-build.json")
+    } else { @($manifest.files | ForEach-Object { "data/flutter_assets/assets/web/$BuildMode/$($_.path)" }) }
     Assert-PackageSourcePaths -Directory $Bundle -RelativePaths $paths
 }
 

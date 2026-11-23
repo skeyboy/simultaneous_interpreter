@@ -88,6 +88,7 @@ if (-not $SkipBuild) {
     & (Join-Path $root 'tool/build_web.ps1') -Mode $BuildMode -WebBranch $WebBranch -WebCommit $WebCommit -WebMode $WebMode -AppBranch $AppBranch -PrebuiltWebDirectory $PrebuiltWebDirectory -CacheDirectory $WebCacheDirectory -DisableCache:$DisableWebCache -Offline:$OfflineWeb -TimingsPath $webTimings
     $expectedWebManifest = (Get-FileHash -LiteralPath (Join-Path $root "apps/desktop/assets/web/$BuildMode/web-build.json") -Algorithm SHA256).Hash
     $boundWebSha256 = (Get-Content -LiteralPath (Join-Path $root "apps/desktop/assets/web/$BuildMode/web-build.json") -Raw | ConvertFrom-Json).resourceSha256
+    $boundWebArchiveSha256 = (Get-Content -LiteralPath (Join-Path $root "apps/desktop/assets/web/$BuildMode/web-build.json") -Raw | ConvertFrom-Json).archiveSha256
     if (-not $BuildOnly) {
         Assert-PackageWebPaths -WebDirectory (Join-Path $root "apps/desktop/assets/web/$BuildMode") -Bundle (Join-Path $preflight.StagePath $packageName) -BuildMode $BuildMode
     }
@@ -112,7 +113,7 @@ if (-not $SkipBuild) {
         Add-PackageTiming $packageTimings $phaseWatch 'code-generation'
         Push-Location (Join-Path $root 'apps/desktop')
         try {
-            & flutter --no-version-check build windows "--$BuildMode" --no-pub '--dart-define=PACKAGED_APP=true' '--dart-define=SKIP_DEV_PAGE=true' "--dart-define=WEB_RESOURCE_SHA256=$boundWebSha256" "--build-name=$version" "--build-number=$buildNumber" @updateBuildArguments
+            & flutter --no-version-check build windows "--$BuildMode" --no-pub '--dart-define=PACKAGED_APP=true' '--dart-define=SKIP_DEV_PAGE=true' "--dart-define=WEB_RESOURCE_SHA256=$boundWebSha256" "--dart-define=WEB_ARCHIVE_SHA256=$boundWebArchiveSha256" "--build-name=$version" "--build-number=$buildNumber" @updateBuildArguments
             if ($LASTEXITCODE -ne 0) { throw 'Windows release build failed.' }
             Add-PackageTiming $packageTimings $phaseWatch 'flutter-windows'
         } finally { Pop-Location }
@@ -126,6 +127,7 @@ if (-not $SkipBuild -and (Get-FileHash -LiteralPath (Join-Path $webResources 'we
     throw 'Packaged Web manifest differs from this build input. Another sync/build may have replaced the assets; rebuild in a dedicated local workspace.'
 }
 $webIdentity=Get-Content -LiteralPath (Join-Path $webResources 'web-build.json') -Raw | ConvertFrom-Json
+if ($webIdentity.packageFormat -ne 'zip-v1') { throw 'Legacy loose Web resources cannot be packaged; rebuild the application.' }
 & node (Join-Path $PSScriptRoot 'web_assets.cjs') verify --mode $BuildMode --artifact $webResources
 if ($LASTEXITCODE -ne 0) { throw 'Packaged Web resources are invalid.' }
 $webRoot = Join-Path $release 'data/flutter_assets/assets/web'
@@ -150,7 +152,7 @@ Assert-PackageWebPaths -WebDirectory $webResources -Bundle $bundle -BuildMode $B
 New-Item -ItemType Directory -Force -Path $bundle, $OutputDirectory | Out-Null
 foreach ($item in (Get-ChildItem -LiteralPath $release)) { Copy-Item -LiteralPath $item.FullName -Destination $bundle -Recurse }
 Write-WindowsStartupConfig $bundle $StartupUrl
-@{version = $version; buildNumber = $buildNumber; architecture = $Architecture; buildMode = $BuildMode; webMode = $webIdentity.viteMode; webCommit = $webIdentity.webCommit; webResourceSha256 = $webIdentity.resourceSha256} |
+@{version = $version; buildNumber = $buildNumber; architecture = $Architecture; buildMode = $BuildMode; webMode = $webIdentity.viteMode; webCommit = $webIdentity.webCommit; webResourceSha256 = $webIdentity.resourceSha256; webArchiveSha256 = $webIdentity.archiveSha256} |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $bundle 'package-version.json') -Encoding utf8
 
 # App-local VC runtime: users need no separate Visual C++ redistributable installation.
@@ -213,7 +215,7 @@ Write-Host "Windows $Architecture packages: $OutputDirectory"
 $repositoryUrl=$webIdentity.webRepositoryUrl
 if(-not $repositoryUrl){$repositoryUrl=(Get-Content -LiteralPath (Join-Path $root 'config/web-build.json') -Raw | ConvertFrom-Json).webRepositoryUrl}
 $webCommitUrl="$repositoryUrl/commit/$($webIdentity.webCommit)"
-@{version=$identity.FullVersion;buildMode=$BuildMode;architecture=$Architecture;webBranch=$webIdentity.webBranch;webCommit=$webIdentity.webCommit;webResourceSha256=$webIdentity.resourceSha256;webCommitUrl=$webCommitUrl;webMode=$webIdentity.viteMode;artifacts=$artifacts} |
+@{version=$identity.FullVersion;buildMode=$BuildMode;architecture=$Architecture;webBranch=$webIdentity.webBranch;webCommit=$webIdentity.webCommit;webResourceSha256=$webIdentity.resourceSha256;webArchiveSha256=$webIdentity.archiveSha256;webCommitUrl=$webCommitUrl;webMode=$webIdentity.viteMode;artifacts=$artifacts} |
     ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $OutputDirectory "$packageName.result.json") -Encoding utf8
 Write-Host "Web branch: $($webIdentity.webBranch)"
 Write-Host "Web commit: $($webIdentity.webCommit)"

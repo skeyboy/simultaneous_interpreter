@@ -137,8 +137,7 @@ install(CODE "
 install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 
-# Business resources are disk-served and copied recursively, independently of
-# Flutter's non-recursive asset manifest. Never ship the other configuration.
+# Ship only the ZIP pair. The host extracts to a versioned user directory.
 set(SI_WEB_MODE "$<IF:$<CONFIG:Debug>,debug,release>")
 set(SI_WEB_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../assets/web/${SI_WEB_MODE}")
 install(CODE "
@@ -147,7 +146,10 @@ install(CODE "
   if(NOT \"${SI_BUNDLED_DEMO}\" STREQUAL \"ON\" AND EXISTS \"\${web_source}/web-build.json\")
     file(REMOVE_RECURSE \"\${web_destination}\")
     file(MAKE_DIRECTORY \"\${web_destination}/${SI_WEB_MODE}\")
-    file(COPY \"\${web_source}/\" DESTINATION \"\${web_destination}/${SI_WEB_MODE}\")
+    if(NOT EXISTS \"\${web_source}/web.zip\")
+      message(FATAL_ERROR \"Web ZIP missing. Rebuild with tool/build_web.ps1\")
+    endif()
+    file(COPY \"\${web_source}/web.zip\" \"\${web_source}/web-build.json\" DESTINATION \"\${web_destination}/${SI_WEB_MODE}\")
     file(READ \"\${web_source}/web-build.json\" web_manifest)
     string(JSON web_profile GET \"\${web_manifest}\" runtimeProfile)
     file(WRITE \"${CMAKE_INSTALL_PREFIX}/runtime-profile.txt\" \"\${web_profile}\")

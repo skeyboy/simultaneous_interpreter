@@ -21,10 +21,28 @@ function Read-Payload([string]$Name) {
             }
         }
         if (-not $web -or -not $version -or $web.appMode -ne 'release' -or $version.buildMode -ne 'release') { throw 'Missing/mixed payload metadata' }
-        foreach ($file in $web.files) {
-            if ($hashes[$webPrefix+$file.path] -ne $file.sha256) { throw "Invalid packaged Web file: $($file.path)" }
+        if ($web.packageFormat -eq 'zip-v1') {
+            if ($hashes[$webPrefix+'web.zip'] -ne $web.archiveSha256) { throw 'Invalid Web ZIP digest' }
+            if (@($hashes.Keys | Where-Object { $_.StartsWith($webPrefix) }).Count -ne 2) { throw 'Stale packaged Web files' }
+            $stream=$archive.GetEntry($webPrefix+'web.zip').Open()
+            $inner=[IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Read)
+            try {
+                if ($inner.Entries.Count -ne $web.files.Count+1) { throw 'Stale ZIP entries' }
+                foreach($file in $web.files){
+                    $entry=$inner.GetEntry($file.path)
+                    if(-not $entry){throw "Missing ZIP entry: $($file.path)"}
+                    $input=$entry.Open();$sha=[Security.Cryptography.SHA256]::Create()
+                    try{$hash=([BitConverter]::ToString($sha.ComputeHash($input))).Replace('-','').ToLowerInvariant()}
+                    finally{$sha.Dispose();$input.Dispose()}
+                    if($hash -ne $file.sha256){throw "Invalid ZIP entry: $($file.path)"}
+                }
+            } finally {$inner.Dispose();$stream.Dispose()}
+        } else {
+            foreach ($file in $web.files) {
+                if ($hashes[$webPrefix+$file.path] -ne $file.sha256) { throw "Invalid packaged Web file: $($file.path)" }
+            }
+            if (@($hashes.Keys | Where-Object { $_.StartsWith($webPrefix) }).Count -ne $web.files.Count+1) { throw 'Stale packaged Web files' }
         }
-        if (@($hashes.Keys | Where-Object { $_.StartsWith($webPrefix) }).Count -ne $web.files.Count+1) { throw 'Stale packaged Web files' }
         return [pscustomobject]@{name=$Name;hashes=$hashes;fileCount=$hashes.Count;webCommit=$web.webCommit;resourceSha256=$web.resourceSha256;version="$($version.version)+$($version.buildNumber)";architecture=$version.architecture}
     } finally { $archive.Dispose() }
 }

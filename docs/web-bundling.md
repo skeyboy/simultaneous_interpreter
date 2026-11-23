@@ -1,5 +1,7 @@
 # Web 内置资源构建
 
+> 当前交付格式已改为 ZIP：assets 仅携带 `web.zip` 与清单，Flutter/Dart 按实际安装版本解压后映射静态服务。当前流程及验证见 [ZIP 版本资源方案](zip-versioned-web-assets.md)；本页后续历史散文件描述由新方案替代。
+
 应用 EXE 与安装器 EXE 的区别、Debug/Release 命令及通用包压缩见 [Windows 打包说明](windows-packaging-and-size.md)。
 
 资源更新不生效的链路诊断、已修复的调试同步问题及按内容版本加载方案见 [Asset 更新诊断](asset-update-diagnosis.md)。内置业务包现在启动时验证逐文件摘要，正式打包将资源摘要编译进宿主；WebView 缓存目录按资源内容隔离，业务数据继续使用稳定 profile。
