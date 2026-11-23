@@ -4,6 +4,8 @@
 
 资源更新不生效的链路诊断、已修复的调试同步问题及按内容版本加载方案见 [Asset 更新诊断](asset-update-diagnosis.md)。内置业务包现在启动时验证逐文件摘要，正式打包将资源摘要编译进宿主；WebView 缓存目录按资源内容隔离，业务数据继续使用稳定 profile。
 
+从代码更新、构建发布、客户端下载、helper 交接、安装器执行到新资源加载的流程图与时序图，见 [更新到安装执行全流程](asset-update-diagnosis.md#从资源更新到安装执行的完整流程)。
+
 ## 约定
 
 Web 源码放在 `web/conference-translation-control`，由 `.gitmodules` 引用 GitHub 远程仓库。该目录必须是完整 Git checkout，包含 package.json、src 和有效 .git。单独复制 node_modules 不能作为构建输入；已有手工放入的非 Git 目录不会被脚本清理或覆盖。
