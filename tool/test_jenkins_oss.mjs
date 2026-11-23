@@ -5,7 +5,41 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { createOssClient, deliverInstaller, prepareInstallerUpload, PUBLIC_URL } from './jenkins/oss-upload.mjs'
+import { createOssClient, createUploadProgress, deliverInstaller, prepareInstallerUpload, PUBLIC_URL } from './jenkins/oss-upload.mjs'
+
+test('reports progress every five seconds, including stalls, and waits for a validated receipt', () => {
+  const logs = []
+  let elapsed = 0
+  let tick
+  let cancelled = 0
+  const options = { log: line => logs.push(line), now: () => elapsed,
+    schedule(callback, interval) { assert.equal(interval, 5000); tick = callback; return 1 },
+    cancel(timer) { assert.equal(timer, 1); cancelled++ } }
+  const progress = createUploadProgress(2 * 1024 * 1024, options)
+  assert.match(logs[0], /0\.0%/)
+  progress.advance(1024 * 1024)
+  assert.equal(logs.length, 1)
+  elapsed = 5000; tick()
+  assert.match(logs.at(-1), /50\.0%.*1\.00 MiB \/ 2\.00 MiB.*204\.80 KiB\/s.*5\.0s/)
+  elapsed = 10000; tick()
+  assert.match(logs.at(-1), /50\.0%.*10\.0s/)
+  progress.advance(1024 * 1024)
+  progress.bodyComplete()
+  elapsed = 15000; tick()
+  assert.match(logs.at(-1), /等待服务端确认.*100\.0%.*15\.0s/)
+  assert(!logs.some(line => line.includes('上传成功')))
+  progress.finish(true)
+  assert.match(logs.at(-1), /上传成功（回执已校验）/)
+  const count = logs.length
+  tick(); progress.finish(true)
+  assert.equal(logs.length, count)
+  assert.equal(cancelled, 1)
+  const failed = createUploadProgress(100, options)
+  failed.advance(25)
+  failed.finish(false)
+  assert.match(logs.at(-1), /上传失败.*25\.0%/)
+  assert.equal(cancelled, 2)
+})
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(tmpdir(), 'si-oss-'))
@@ -34,6 +68,7 @@ test('selects the verified installer and fixed object regardless of version', as
 test('logs in and streams two uploads to the same object with overwrite enabled', async t => {
   const { root } = await fixture(t)
   const requests = []
+  const logs = []
   let uploads = 0
   const server = createServer(async (req, res) => {
     const chunks = []
@@ -55,7 +90,7 @@ test('logs in and streams two uploads to the same object with overwrite enabled'
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   t.after(() => new Promise(resolve => server.close(resolve)))
-  const client = createOssClient({ OSS_API_BASE_URL: `http://127.0.0.1:${server.address().port}`, OSS_USERNAME: 'fixture', OSS_PASSWORD: 'secret' })
+  const client = createOssClient({ OSS_API_BASE_URL: `http://127.0.0.1:${server.address().port}`, OSS_USERNAME: 'fixture', OSS_PASSWORD: 'secret' }, fetch, { log: line => logs.push(line) })
   const reports = []
   const plan = await prepareInstallerUpload(root)
   await deliverInstaller(plan, client, report => reports.push(structuredClone(report)))
@@ -63,6 +98,9 @@ test('logs in and streams two uploads to the same object with overwrite enabled'
   assert.equal(second.uploaded.replaced, true)
   assert.deepEqual(reports.map(r => r.status), ['UPLOADING', 'SUCCESS', 'UPLOADING', 'SUCCESS'])
   assert.deepEqual(requests, ['/api/auth/login', '/api/upload', '/api/auth/login', '/api/upload'])
+  assert.equal(logs.filter(line => line.includes('等待服务端确认')).length, 2)
+  assert.equal(logs.filter(line => line.includes('上传成功（回执已校验）')).length, 2)
+  assert(!logs.some(line => /secret|Bearer|a{32}/.test(line)))
 })
 
 test('rejects missing credentials, bad login and invalid upload receipts', async () => {

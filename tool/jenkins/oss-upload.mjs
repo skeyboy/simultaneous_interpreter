@@ -48,12 +48,54 @@ async function hashFile(absolute) {
   return hash.digest('hex')
 }
 
-export function createOssClient(env, fetchImpl = fetch) {
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${Math.round(bytes)} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KiB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`
+}
+
+export function createUploadProgress(total, {
+  log = console.log, now = () => performance.now(),
+  schedule = setInterval, cancel = clearInterval,
+} = {}) {
+  const started = now()
+  let bytes = 0
+  let phase = '传输中（HTTP 请求流）'
+  let active = true
+  const report = () => {
+    const seconds = Math.max(0, (now() - started) / 1000)
+    const percent = Math.min(100, Math.floor(bytes / total * 1000) / 10)
+    log(`[OSS] ${phase} | ${percent.toFixed(1)}% | ${formatBytes(bytes)} / ${formatBytes(total)}`
+      + ` | 平均速率 ${formatBytes(seconds > 0 ? bytes / seconds : 0)}/s | 耗时 ${seconds.toFixed(1)}s`)
+  }
+  report()
+  // A timer also reports stalled transfers and time waiting for the receipt.
+  const timer = schedule(() => { if (active) report() }, 5000)
+  timer.unref?.()
+  return {
+    advance(size) { bytes += size },
+    bodyComplete() {
+      phase = '文件传输结束，等待服务端确认'
+      report()
+    },
+    finish(success) {
+      if (!active) return
+      active = false
+      cancel(timer)
+      phase = success ? '上传成功（回执已校验）' : '上传失败（未确认成功）'
+      report()
+    },
+  }
+}
+
+export function createOssClient(env, fetchImpl = fetch, progressOptions = {}) {
   const base = serviceBase(env.OSS_API_BASE_URL)
+  const log = progressOptions.log || console.log
   let token
   return {
     async login() {
       if (!env.OSS_USERNAME || !env.OSS_PASSWORD) throw new Error('请配置 Jenkins 凭据 pnuts-oss-upload-account')
+      log('[OSS] 正在认证上传账号…')
       const data = await responseJson(await fetchImpl(new URL('/api/auth/login', base), {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
         headers: { 'Content-Type': 'application/json' },
@@ -61,6 +103,7 @@ export function createOssClient(env, fetchImpl = fetch) {
       }))
       if (typeof data.token !== 'string' || !/^[a-f0-9]{32}$/i.test(data.token)) throw new Error('OSS 登录返回的 Token 无效')
       token = data.token
+      log('[OSS] 上传账号认证成功。')
     },
     async upload(file, directory) {
       if (!token) throw new Error('OSS 尚未登录')
@@ -69,12 +112,18 @@ export function createOssClient(env, fetchImpl = fetch) {
         + `\r\n--${boundary}\r\nContent-Disposition: form-data; name="keepOriginalName"\r\n\r\ntrue`
         + `\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.name}"\r\nContent-Type: application/octet-stream\r\n\r\n`)
       const end = Buffer.from(`\r\n--${boundary}--\r\n`)
+      const progress = createUploadProgress(file.size, progressOptions)
       const body = Readable.from((async function* () {
         yield start
-        for await (const chunk of createReadStream(file.absolute)) yield chunk
+        for await (const chunk of createReadStream(file.absolute)) {
+          progress.advance(chunk.length)
+          yield chunk
+        }
         yield end
+        progress.bodyComplete()
       })())
       let data
+      let success = false
       try {
         data = await responseJson(await fetchImpl(new URL('/api/upload', base), {
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20 * 60 * 1000), duplex: 'half',
@@ -85,11 +134,13 @@ export function createOssClient(env, fetchImpl = fetch) {
           },
           body,
         }))
+        if (data.fileName !== file.name || data.fileSize !== file.size) throw new Error('OSS 上传回执的文件名或大小不匹配')
+        success = true
+        return { name: file.name, size: file.size, replaced: data.isReplaced === true }
       } finally {
         body.destroy()
+        progress.finish(success)
       }
-      if (data.fileName !== file.name || data.fileSize !== file.size) throw new Error('OSS 上传回执的文件名或大小不匹配')
-      return { name: file.name, size: file.size, replaced: data.isReplaced === true }
     },
   }
 }
@@ -118,7 +169,9 @@ async function main() {
   // Clear any stale success receipt before preflight or authentication.
   await save({ status: 'PENDING', publicUrl: PUBLIC_URL })
   try {
+    console.log('[OSS] 正在校验安装包及 SHA-256…')
     const plan = await prepareInstallerUpload(workspace)
+    console.log(`[OSS] 安装包校验通过：${plan.sourceName} (${formatBytes(plan.file.size)})`)
     await deliverInstaller(plan, createOssClient(process.env), save)
     console.log('[OSS] Installer uploaded: ' + PUBLIC_URL)
   } catch {

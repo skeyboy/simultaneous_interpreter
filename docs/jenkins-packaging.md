@@ -81,6 +81,8 @@ Rebuild 按钮可以复用和修改参数，但仅重填原分支不保证源码
 
 OSS 上传复用 pnuts-app APK 的认证协议：Jenkins Username/Password 凭据 `pnuts-oss-upload-account` → `POST /api/auth/login` → Bearer Token → 流式 multipart `POST /api/upload`（`directory=download/app`、`keepOriginalName=true`、文件名固定为 `interpreter-pnuts.exe`）。默认服务为 `http://39.108.75.131:5000`，可通过节点环境变量 `OSS_API_BASE_URL` 指定服务根地址；公开下载域名固定。凭据只在上传阶段绑定，不写入报告、工具快照或应用。
 
+上传阶段每 5 秒输出一次文件传输百分比、已传输/总大小、平均速率及耗时；传输停顿或等待回执时仍持续输出。百分比统计交给 HTTP 请求流的文件字节（不含 multipart 边界），100% 后明确显示“等待服务端确认”，只有成功回执的文件名、大小校验通过才输出“上传成功”。失败保留实际进度并清理进度计时器；日志不输出账号、密码或 Bearer Token。
+
 上传前要求 artifacts 中恰有一个 `*-setup.exe`，并校验对应 `<packageName>.sha256` 中的安装器记录；遵循现有服务 500 MiB 请求限制，文件最多 499 MiB。构建和 Jenkins 归档完成后才上传；核对回执的 success、文件名、大小后才发成功消息。失败使主构建失败，默认不推送，归档安装包及 `oss-upload.json` 可供排查。未勾选时继续原有 Jenkins 下载通知。上传结果记录在 build-record.json 的 ossUpload 中。CDN 缓存刷新遵循现有分发服务策略，上传接口回执不代表所有 CDN 节点已立即更新。
 
 2026-11-23 验证：`node --test tool/test_jenkins_oss.mjs` 的 3 组测试通过（本地 HTTP 服务验证登录、Bearer、multipart、同名覆盖参数及错误回执）；`tool/test_jenkins_oss_notify.ps1` 验证通知条件并模拟 webhook，没有向飞书发送测试消息。既有 records、merge、public URL 回归通过。本机 Jenkins 已部署并回读确认布尔参数默认 false，流水线 Groovy 与 PowerShell 语法检查通过。第 24 次归档的 78,261,918 字节 universal 安装器通过真实文件 SHA-256 上传预检；未重新打包。随后已从 pnuts-app Jenkins 安全迁移 `pnuts-oss-upload-account`，实际上传第 24 次构建的 `2.3.8+24` universal 安装器。验证任务 `simultaneous-interpreter-oss-verification #1` 为 SUCCESS，服务回执 `replaced=true`；固定 CDN 地址返回 HTTP 200，大小 78,261,918 字节，完整 SHA-256 与归档一致（`80a7c8bb35f0b86a16cbc49c10ffefae588888a5eb77f943fcc29a3f920dbf80`）。验证通过后已实际发送一次带固定下载地址的飞书成功推送。凭据仅保存在 Jenkins Credentials 中，仓库不保存账号密码。验证任务完成后禁用，防止重复发布历史安装包。证据见 [OSS 实测记录](jenkins-oss-verification.json)。
