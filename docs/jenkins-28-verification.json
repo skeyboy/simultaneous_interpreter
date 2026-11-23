@@ -1,0 +1,78 @@
+{
+  "verifiedAt": "2026-11-23T09:21:36.231Z",
+  "build": 28,
+  "url": "http://192.168.0.37:18080/job/simultaneous-interpreter/28/",
+  "status": "SUCCESS",
+  "version": "2.3.8+27",
+  "appCommit": "6e41e25d762ce9ba3b4161e9307a687ab19cf478",
+  "webCommit": "8e9ad9ba4003686b40f401eb04e75d10e54fccf8",
+  "pipelineRevision": "c0ac1595d0dac1b7ab0c66b8a31b00131015b7fc567f3121e3f47aabcb22763e",
+  "children": {
+    "arm64": {
+      "number": 13,
+      "url": "http://192.168.0.37:18080/job/simultaneous-interpreter-arm64/13/",
+      "result": "SUCCESS"
+    },
+    "x64": {
+      "number": 14,
+      "url": "http://192.168.0.37:18080/job/simultaneous-interpreter-x64/14/",
+      "result": "SUCCESS"
+    }
+  },
+  "runtime": {
+    "arm64": {
+      "firstPort": 39120,
+      "buildMode": "release",
+      "damagedExtractionRepaired": true,
+      "reusedPort": 39120,
+      "extractedDirectory": "C:\\sj\\arm64-13-p28\\input\\runtime-validation\\userdata\\SimultaneousInterpreter\\web\\release\\97766232bb2f\\2.3.8+27\\23e2f3272f958a2f\\content",
+      "anonymousHtmlStatus": 403,
+      "initialPort": 39120,
+      "conflictPort": 39121,
+      "passed": true,
+      "webMode": "gray",
+      "zipExtractionVerified": true
+    },
+    "x64": {
+      "reusedPort": 38120,
+      "passed": true,
+      "buildMode": "release",
+      "firstPort": 38120,
+      "initialPort": 38120,
+      "extractedDirectory": "C:\\sj\\x64-14-p28\\input\\runtime-validation\\userdata\\SimultaneousInterpreter\\web\\release\\97766232bb2f\\2.3.8+27\\23e2f3272f958a2f\\content",
+      "anonymousHtmlStatus": 403,
+      "zipExtractionVerified": true,
+      "webMode": "gray",
+      "conflictPort": 38121,
+      "damagedExtractionRepaired": true
+    }
+  },
+  "installation": {
+    "onlySelectedArchitecture": true,
+    "buildMode": "release",
+    "byteIdentical": true,
+    "verifiedFiles": 33,
+    "architecture": "arm64",
+    "passed": true
+  },
+  "oss": {
+    "directory": "download/app",
+    "publicUrl": "https://cdn.pnutsai.com/download/app/interpreter-pnuts.exe",
+    "sourceName": "simultaneous-interpreter-2.3.8+27-windows-universal-release-setup.exe",
+    "sha256": "dcdc82e12de174a5fb5a81f9db955650d6de7ed510b48b422327e5347291fb68",
+    "status": "SUCCESS",
+    "uploaded": {
+      "name": "interpreter-pnuts.exe",
+      "size": 78267755,
+      "replaced": true
+    }
+  },
+  "cdn": {
+    "url": "https://cdn.pnutsai.com/download/app/interpreter-pnuts.exe",
+    "httpStatus": 200,
+    "size": 78267755,
+    "sha256": "dcdc82e12de174a5fb5a81f9db955650d6de7ed510b48b422327e5347291fb68",
+    "match": true
+  },
+  "notification": "Lark notification sent"
+}
