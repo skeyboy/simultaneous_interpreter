@@ -3,6 +3,12 @@ param([string]$InstallRoot = 'C:\si-jenkins')
 $ErrorActionPreference = 'Stop'
 $config = Get-Content "$InstallRoot/installation.json" -Raw | ConvertFrom-Json
 $env:JENKINS_HOME = "$InstallRoot/home"
+# A boot task can run Controller as SYSTEM, so the signed-in user may not be
+# allowed to inspect its command line. Prefer the actual Jenkins HTTP endpoint.
+try {
+    $response=Invoke-WebRequest "$($config.url)login" -NoProxy -TimeoutSec 3
+    if($response.Headers['X-Jenkins']){Write-Host "Jenkins is already running: $($config.url)";return}
+}catch{}
 if (Test-Path "$InstallRoot/controller.pid") {
     $oldId = [int](Get-Content "$InstallRoot/controller.pid")
     $old = Get-CimInstance Win32_Process -Filter "ProcessId=$oldId" -ErrorAction SilentlyContinue

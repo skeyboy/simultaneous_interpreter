@@ -97,7 +97,7 @@ if (-not $SkipCatalogRefresh) {
     }
 }
 if (-not (Test-Path $environment.SI_CATALOG)) { throw 'Web catalog is missing.' }
-if ($RegisterStartup) {
+if ($RegisterStartup -and -not (Test-Path "$InstallRoot/autostart-install-result.json")) {
     $shell = New-Object -ComObject WScript.Shell
     $shortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Jenkins SI.lnk'))
     $shortcut.TargetPath = $environment.SI_PWSH

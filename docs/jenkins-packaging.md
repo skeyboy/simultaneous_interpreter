@@ -106,7 +106,15 @@ OSS 上传复用 pnuts-app APK 的认证协议：Jenkins Username/Password 凭�
 ./tool/jenkins/start-agent.ps1
 ```
 
-日志位于安装目录的 `controller.err.log`、`agent.err.log`。用户级安装不注册系统服务；`-RegisterStartup` 会创建当前用户启动目录中的 `Jenkins SI.lnk`，登录后隐藏启动 Controller 与 agent，不需要管理员权限。不使用启动快捷方式时可手动运行 start-all.ps1。需要 GUI 安装/启动测试时 agent 应运行在登录的交互桌面会话，不能假定 Windows 服务拥有可见桌面。
+日志位于安装目录的 `controller.err.log`、`agent.err.log`。基础安装的 `-RegisterStartup` 提供用户登录快捷方式；需要后台在 Windows 登录前启动时，以管理员 PowerShell 注册计划任务：
+
+```powershell
+& C:\si-jenkins\tools\powershell-7.7.0\pwsh.exe -NoProfile -File C:\si-jenkins\pipeline\tool\jenkins\register-autostart.ps1 -AgentUser 'LEE8062\lee'
+```
+
+`Jenkins SI Controller` 在开机 15 秒后以 SYSTEM 身份启动后台，不依赖用户登录；`Jenkins SI Windows Agent` 在指定用户登录 15 秒后连接构建节点，保留用户的 Git 凭据和交互桌面。两个任务的 supervisor 都会监控 Java 退出并自动恢复，任务本身也设置失败重试和无限执行时限。不会保存 Windows 登录密码或设置自动登录。局域网 TCP 端口按 LocalSubnet 范围放行，后台仍需 Jenkins 登录。
+
+本机已于 2026-11-20 注册这两个任务，并验证停止 Controller/agent 后可自动恢复。旧的 `Jenkins SI.lnk` 已备份到安装目录的 private 子目录，避免重复启动；重新运行基础安装不会覆盖已注册任务的启动方式。任务配置与防火墙结果记录在 `autostart-install-result.json`、`autostart-verification.json`。本次使用受控进程重启验证，没有重启 Windows。需要 GUI 安装/启动测试时 agent 应运行在登录的交互桌面会话，不能假定后台任务拥有可见桌面。
 
 首次验收至少运行 Debug 与 Release，确认 npm script 真实执行、Web 环境正确、资源摘要一致、PE 架构和 CRT 审核通过，并验证安装后的 assets 首页、桥接、退出与卸载。无目标架构机器时应记录实际验证范围，不将静态包校验视作另一架构实机验收。
 
