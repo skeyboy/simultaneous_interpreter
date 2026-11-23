@@ -1,6 +1,6 @@
 name: simultaneous_interpreter
 publish_to: none
-version: 0.1.0+1
+version: 2.3.8+1
 environment:
   sdk: ^3.13.0
 resolution: workspace
