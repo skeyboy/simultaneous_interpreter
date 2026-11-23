@@ -25,11 +25,14 @@ foreach($target in $targets){
     Copy-Item "$directory/startup-smoke.json" "$workspace/artifacts/$target.startup-smoke.json"
 }
 $app="$workspace/app"
+# Release installers prioritize download size; keep Debug iteration fast.
+$compression=if($record.buildMode -eq 'release'){'release'}else{'fast'}
+Write-Host "Installer compression profile: $compression (application mode: $($record.buildMode))"
 if($record.architecture -eq 'universal'){
     $x64=@(Get-ChildItem "$workspace/artifacts/*-windows-x64-$($record.buildMode)-portable.zip")
     $arm64=@(Get-ChildItem "$workspace/artifacts/*-windows-arm64-$($record.buildMode)-portable.zip")
     if($x64.Count -ne 1 -or $arm64.Count -ne 1){throw 'Missing architecture package.'}
-    & "$app/tool/package_windows_universal.ps1" -BuildMode $record.buildMode -X64Package $x64[0].FullName -Arm64Package $arm64[0].FullName -OutputDirectory "$workspace/artifacts" -StageRoot "$workspace/stage" -Compression fast -RepairDependencies
+    & "$app/tool/package_windows_universal.ps1" -BuildMode $record.buildMode -X64Package $x64[0].FullName -Arm64Package $arm64[0].FullName -OutputDirectory "$workspace/artifacts" -StageRoot "$workspace/stage" -Compression $compression -RepairDependencies
     $inputs=@(Get-ChildItem "$workspace/artifacts/*-universal-$($record.buildMode).inputs.json")
     if($inputs.Count -ne 1){throw 'Universal package input record missing.'}
     . "$app/tool/windows/inno_setup.ps1"
@@ -51,6 +54,6 @@ if($record.architecture -eq 'universal'){
     $destination="$app/apps/desktop/build/windows/$target/runner/$configuration"
     New-Item -ItemType Directory -Force $destination|Out-Null
     Copy-Item "$($bundle[0].FullName)/*" $destination -Recurse -Force
-    & "$app/tool/package_windows.ps1" -SkipBuild -Architecture $target -BuildMode $record.buildMode -ReleaseVersion $record.version -BuildNumber $record.buildNumber -OutputDirectory "$workspace/artifacts" -StageRoot "$workspace/stage" -Compression fast -RepairDependencies
+    & "$app/tool/package_windows.ps1" -SkipBuild -Architecture $target -BuildMode $record.buildMode -ReleaseVersion $record.version -BuildNumber $record.buildNumber -OutputDirectory "$workspace/artifacts" -StageRoot "$workspace/stage" -Compression $compression -RepairDependencies
 }
 Write-Host 'Child packages verified; final installer and checksums assembled by the main pipeline.'

@@ -17,6 +17,8 @@
 
 等待子任务发生在 node 块之外，不占用主构建 executor。当前 ARM64 主机配置两个 executor，x64 和 ARM64 子任务可同时执行；每个架构任务仍限制同一任务并发，保护原生缓存。单架构选择仍可用，最终安装器也由总流水线重新封装。任一必要子任务失败就不合并、不发成功通知。
 
+最终 EXE 压缩按应用模式选择：Release 使用 `lzma2/ultra64`，Debug 使用 `lzma2/fast`，universal 和单架构行为一致；保留内容去重、SolidCompression 和完整依赖。第 28 次的相同双架构产物重新压缩后从 78,267,755 字节降为 61,519,411 字节，Web ZIP 与安装文件均不改动。压缩耗时由约 6.3 秒增至约 36 秒，以换取约 21.4% 的下载体积缩减。
+
 外部 agent 不需要 GitHub 或飞书凭据，也不需要预装同路径 CI 工具快照；子任务验证父输入 ZIP 后使用包内的脚本。需在节点环境中配置 SI_PWSH、SI_NATIVE_ARCH、SI_NATIVE_FLUTTER；ARM 主机使用 x64 模拟 SDK 时另配 SI_X64_FLUTTER。子任务节点必须安装 C++/Windows SDK、NuGet 与 WebView2；Inno Setup 仅总流水线节点需要。节点注册与传输使用 Jenkins agent 凭据，不能复制管理员登录信息作为下载令牌。
 
 ## 本机部署

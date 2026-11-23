@@ -1,0 +1,90 @@
+{
+  "verifiedAt": "2026-11-23T09:51:09.699Z",
+  "sourceBuild": 28,
+  "version": "2.3.8+27",
+  "baseline": {
+    "bytes": 78267755,
+    "compression": "lzma2/fast",
+    "compilerSeconds": 6.329
+  },
+  "optimized": {
+    "bytes": 61519411,
+    "compression": "lzma2/ultra64",
+    "compilerSeconds": 36.048,
+    "sha256": "d90d94cbd4a383d9dcf4c61e66b7751e6aabe3ff5c4829f5824043762b54b6fe",
+    "installer": "C:\\Users\\lee\\.codex\\worktrees\\merge-interpreter-main\\simultaneous_interpreter\\dist\\windows\\size-optimized\\simultaneous-interpreter-2.3.8+27-windows-universal-release-setup.exe"
+  },
+  "savedBytes": 16748344,
+  "savedPercent": 21.4,
+  "historicalBuild21Bytes": 63210477,
+  "payloads": [
+    {
+      "build": 21,
+      "architecture": "x64",
+      "totalBytes": 180655416,
+      "webBytes": 144694976,
+      "nonWebBytes": 35960440
+    },
+    {
+      "build": 21,
+      "architecture": "arm64",
+      "totalBytes": 180727260,
+      "webBytes": 144694976,
+      "nonWebBytes": 36032284
+    },
+    {
+      "build": 28,
+      "architecture": "x64",
+      "totalBytes": 86513242,
+      "webBytes": 50117177,
+      "nonWebBytes": 36396065
+    },
+    {
+      "build": 28,
+      "architecture": "arm64",
+      "totalBytes": 86568190,
+      "webBytes": 50117177,
+      "nonWebBytes": 36451013
+    }
+  ],
+  "inputArchives": [
+    {
+      "architecture": "x64",
+      "sha256": "b92f893225bff9b40e1dc6d7e9b7d2ca88a12f4a3f80d59d95fe34d5eb5e065b"
+    },
+    {
+      "architecture": "arm64",
+      "sha256": "440ea56d5005371cc8af30b7f2b2e39ae002465f457c7fd7fc15ad90470d3347"
+    }
+  ],
+  "payloadIntegrity": [
+    {
+      "architecture": "x64",
+      "verifiedFiles": 34,
+      "allFilesByteIdentical": true
+    },
+    {
+      "architecture": "arm64",
+      "verifiedFiles": 33,
+      "allFilesByteIdentical": true
+    }
+  ],
+  "installation": {
+    "architecture": "arm64",
+    "onlySelectedArchitecture": true,
+    "byteIdentical": true,
+    "buildMode": "release",
+    "passed": true,
+    "verifiedFiles": 33
+  },
+  "opaqueZipMetadata": {
+    "zipBytes": 50082733,
+    "entries": 230,
+    "duplicateEntries": 4,
+    "duplicateCompressedBytes": 11624134,
+    "compressedBytes": 50051351
+  },
+  "webSourceChanged": false,
+  "webZipChanged": false,
+  "scope": "Recompression of existing build 28 payloads; native ARM64 installation and exact payload checks for both architectures"
+}
