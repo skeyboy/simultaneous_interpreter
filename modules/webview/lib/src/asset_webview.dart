@@ -20,6 +20,7 @@ import 'microphone_permission_store.dart';
 import 'microphone_permission_dialog.dart';
 
 import 'web_bridge_session.dart';
+import 'window_page_actions.dart';
 
 class AssetWebView extends StatefulWidget {
   const AssetWebView({
@@ -45,6 +46,7 @@ class AssetWebView extends StatefulWidget {
 }
 
 class _AssetWebViewState extends State<AssetWebView> {
+  late final WindowPageActions windowActions;
   // Diagnostic A/B build: keep page/bridge JS, disable host interaction hooks.
   static const disableInteractionScripts =
       kDebugMode && bool.fromEnvironment('DISABLE_WEBVIEW_INTERACTION_SCRIPTS');
@@ -299,6 +301,7 @@ class _AssetWebViewState extends State<AssetWebView> {
   @override
   void initState() {
     super.initState();
+    windowActions = WindowPageActions(refreshCurrentPage)..attach();
     bindRegistry();
   }
 
@@ -441,7 +444,9 @@ class _AssetWebViewState extends State<AssetWebView> {
       }
       // Keep the live session until navigation actually begins: the browser
       // can reject/cancel this request without replacing the current document.
-      await target.loadUrl(urlRequest: URLRequest(url: currentUrl));
+      // Navigate(currentUrl) can be a same-document navigation when the URL
+      // contains a hash. Reload must recreate the current document instead.
+      await target.reload();
     } catch (error) {
       // A failed refresh command does not mean the current document failed.
       debugPrint('WebView refresh failed: $error');
@@ -526,6 +531,7 @@ class _AssetWebViewState extends State<AssetWebView> {
 
   @override
   void dispose() {
+    windowActions.dispose();
     historyChanges.dispose();
     documentGeneration++;
     finishPermission(false);
@@ -661,6 +667,7 @@ class _AssetWebViewState extends State<AssetWebView> {
               },
               onWebViewCreated: (value) async {
                 controller = value;
+                unawaited(windowActions.setEnabled(true));
                 // Register in every build mode, before the first navigation.
                 // Native WebView input may bypass the parent Flutter Listener.
                 value.addJavaScriptHandler(

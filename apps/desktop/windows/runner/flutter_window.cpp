@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <algorithm>
+#include <flutter/standard_method_codec.h>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -25,6 +26,13 @@ bool FlutterWindow::OnCreate() {
   if (root_ == this && !WindowPresentation::PositionInitialWindow(GetHandle())) {
     return false;
   }
+  if (!log_viewer_) {
+    caption_.Initialize(GetHandle(), [this]() {
+      if (!closing_ && page_actions_channel_) {
+        page_actions_channel_->InvokeMethod("refreshPage", nullptr);
+      }
+    });
+  }
 
   RECT frame = GetClientArea();
 
@@ -39,6 +47,34 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   ConfigureWindowChannel();
+  if (!log_viewer_) {
+    page_actions_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+        flutter_controller_->engine()->messenger(), "interpreter/page_actions",
+        &flutter::StandardMethodCodec::GetInstance());
+    page_actions_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+#ifndef NDEBUG
+      // Integration tests use the real BUTTON -> WM_COMMAND -> Dart path,
+      // without injecting desktop input or disturbing another active app.
+      if (call.method_name() == "debug.clickRefresh") {
+        const HWND button = ::GetDlgItem(GetHandle(), 0x5348);
+        if (!button || !::IsWindowEnabled(button) || !CaptionInset(GetHandle())) {
+          result->Error("NOT_READY", "Refresh button is not available"); return;
+        }
+        ::SendMessageW(button, BM_CLICK, 0, 0);
+        result->Success();
+        return;
+      }
+#endif
+      if (call.method_name() == "setRefreshEnabled") {
+        const auto* enabled = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
+        if (!enabled) { result->Error("INVALID_ARGUMENT", "Expected bool"); return; }
+        caption_.SetRefreshEnabled(*enabled);
+        result->Success();
+      } else {
+        result->NotImplemented();
+      }
+    });
+  }
   ConfigureWebRuntimeChannel();
   ConfigureUpdateChannel();
   if (root_ == this) ::SetPropW(GetHandle(), InterpreterInstanceIdentity().c_str(), reinterpret_cast<HANDLE>(1));
@@ -97,6 +133,7 @@ void FlutterWindow::OnDestroy() {
   web_shortcuts_.reset();
   shortcut_channel_ = nullptr;
   window_channel_ = nullptr;
+  page_actions_channel_ = nullptr;
   web_runtime_channel_ = nullptr;
   update_channel_ = nullptr;
   if (flutter_controller_) {
@@ -159,6 +196,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     const auto result = Win32Window::MessageHandler(hwnd, message, wparam, lparam);
     if (quit) ::PostQuitMessage(0);
     return result;
+  }
+  // Caption controls belong to the host. Flutter/plugins may consume these
+  // messages, so dispatch host input and painting before engine delegates.
+  if (message == WM_COMMAND || message == WM_DRAWITEM || message == WM_PAINT ||
+      message == WM_NCCALCSIZE || message == WM_NCHITTEST) {
+    if (const auto result = caption_.HandleMessage(message, wparam, lparam)) {
+      return *result;
+    }
   }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {

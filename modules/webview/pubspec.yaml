@@ -14,3 +14,7 @@ dependencies:
   interpreter_logging: any
   interpreter_localization: any
 
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+

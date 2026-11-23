@@ -22,6 +22,7 @@ class NativeDesktopWindows implements DesktopWindows {
         'logsTitle': AppBranding.inText(t.logs.title, t.appTitle),
         'showMain': t.native.showMain,
         'exit': t.native.exit,
+        'refreshPage': t.common.refreshPage,
       });
 
   static const _channel = MethodChannel('interpreter/windows');

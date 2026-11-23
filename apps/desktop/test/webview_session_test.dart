@@ -119,8 +119,12 @@ void main() {
             );
             if (failRefresh) throw PlatformException(code: 'REFRESH_FAILED');
           }
+          if (call.method == 'reload') {
+            refreshes++;
+            loadedUrls.add(currentUrl!);
+            if (failRefresh) throw PlatformException(code: 'REFRESH_FAILED');
+          }
           expectSync([
-            'reload',
             'loadFile',
             'loadData',
           ], isNot(contains(call.method)));
