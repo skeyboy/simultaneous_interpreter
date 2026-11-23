@@ -79,6 +79,16 @@ try {
                 }
             }
             $record.status = $env:SI_BUILD_STATUS
+            $oss = @{requested=($env:SI_UPLOAD_OSS -eq 'true');status='NOT_REQUESTED'}
+            if ($oss.requested) {
+                $oss.status = 'NOT_ATTEMPTED'
+                if (Test-Path "$workspace/artifacts/oss-upload.json") {
+                    $receipt = Get-Content "$workspace/artifacts/oss-upload.json" -Raw | ConvertFrom-Json
+                    $oss.status = $receipt.status
+                    if ($receipt.status -eq 'SUCCESS') { $oss.publicUrl = $receipt.publicUrl }
+                }
+            }
+            $record | Add-Member -NotePropertyName ossUpload -NotePropertyValue $oss -Force
             $record | Add-Member -NotePropertyName completedAt -NotePropertyValue ([DateTime]::UtcNow.ToString('o')) -Force
             $files = @(Get-ChildItem "$workspace/artifacts" -File -ErrorAction SilentlyContinue | Where-Object Extension -in '.exe','.zip','.sha256' | ForEach-Object {
                 @{name=$_.Name;sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant();url="$($publicBase)downloads/$($record.buildId)/$([Uri]::EscapeDataString($_.Name))"}

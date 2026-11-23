@@ -9,6 +9,7 @@ import hudson.model.Node
 import hudson.model.ParametersDefinitionProperty
 import hudson.model.ChoiceParameterDefinition
 import hudson.model.StringParameterDefinition
+import hudson.model.BooleanParameterDefinition
 import hudson.slaves.EnvironmentVariablesNodeProperty
 import org.jenkinsci.plugins.workflow.job.WorkflowJob
 import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition
@@ -102,6 +103,7 @@ job.addProperty(new ParametersDefinitionProperty([
     new ChoiceParameterDefinition('TARGET_ARCH',config.architectures as String[],'目标架构；universal 包含 x64 和 ARM64'),
     new StringParameterDefinition('APP_REF','main','桌面应用分支或完整 SHA'),
     new StringParameterDefinition('APP_VERSION','','可选 major.minor.patch；留空读取源码或来源记录'),
+    new BooleanParameterDefinition('UPLOAD_OSS',false,'确认上传 OSS：覆盖 download/app/interpreter-pnuts.exe，上传成功后推送固定 CDN 下载地址'),
     new StringParameterDefinition('SOURCE_BUILD','','可选历史构建编号；固定其应用/Web SHA、模式和 npm script，生成新版本编号')
 ]))
 job.save()

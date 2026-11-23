@@ -70,6 +70,17 @@ try {
           writeFile file:'public-downloads.ready',text:parentId+'\n'
           archiveArtifacts artifacts:'public-downloads.ready',allowEmptyArchive:false
         }
+        if(params.UPLOAD_OSS == true) {
+          stage('Upload installer to OSS') {
+            try {
+              withCredentials([usernamePassword(credentialsId:'pnuts-oss-upload-account',usernameVariable:'OSS_USERNAME',passwordVariable:'OSS_PASSWORD')]) {
+                bat '@node "%SI_CI_ROOT%/tool/jenkins/oss-upload.mjs"'
+              }
+            } finally {
+              archiveArtifacts artifacts:'artifacts/oss-upload.json',allowEmptyArchive:true
+            }
+          }
+        }
         status='SUCCESS'
       }
     }
@@ -82,7 +93,7 @@ try {
     node(mainNode) {
       ws(mainWorkspace) {
         bat '"%SI_PWSH%" -NoProfile -ExecutionPolicy Bypass -File "%SI_CI_ROOT%/tool/jenkins/stop-build.ps1"'
-        withEnv(["SI_BUILD_STATUS=${status}"]) {
+        withEnv(["SI_BUILD_STATUS=${status}","SI_UPLOAD_OSS=${params.UPLOAD_OSS == true}"]) {
           if(fileExists('build-record.json')) {
             bat "${driver} -Phase finalize"
             archiveArtifacts artifacts:'build-record.json,app/build/package-preflight/**,artifacts/*.log',allowEmptyArchive:true
