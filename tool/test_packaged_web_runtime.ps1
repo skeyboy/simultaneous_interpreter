@@ -21,9 +21,11 @@ $identity='web-test-'+[Guid]::NewGuid().ToString('N')
 [IO.File]::WriteAllText((Join-Path $testBundle 'runtime-profile.txt'),$identity)
 # Isolate WebView user-data as well as native single-instance/port state.
 # Otherwise an already-running developer build can lock the same WebView folder.
-$webManifest.runtimeProfile=$identity
-$runtimeProfile=$identity
-$webManifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $testBundle "data/flutter_assets/assets/web/$mode/web-build.json") -Encoding utf8
+if ($webManifest.packageFormat -ne 'zip-v1') {
+    $webManifest.runtimeProfile=$identity
+    $runtimeProfile=$identity
+    $webManifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $testBundle "data/flutter_assets/assets/web/$mode/web-build.json") -Encoding utf8
+}
 $originalLocalAppData=$env:LOCALAPPDATA
 $env:LOCALAPPDATA=Join-Path $OutputDirectory 'userdata'
 $record=Join-Path $env:LOCALAPPDATA "SimultaneousInterpreter/runtime/$mode/$runtimeProfile/web-server.json"
@@ -87,15 +89,31 @@ function Stop-TestApp {
 }
 try{
     $first=Start-TestApp 'first';Stop-TestApp
+    $extracted=$null
+    if ($webManifest.packageFormat -eq 'zip-v1') {
+        $cacheRoot=Join-Path $env:LOCALAPPDATA "SimultaneousInterpreter/web/$mode"
+        $directories=@(Get-ChildItem -LiteralPath $cacheRoot -Directory -Recurse | Where-Object { $_.Name -eq 'content' -and (Test-Path (Join-Path $_.FullName 'web-build.json')) })
+        if($directories.Count -ne 1){throw 'Expected one versioned extraction directory'}
+        $extracted=$directories[0].FullName
+        if((Get-Content (Join-Path $extracted 'web-build.json') -Raw | ConvertFrom-Json).resourceSha256 -ne $webManifest.resourceSha256){throw 'Extracted resource identity differs'}
+        # Corrupt only this stopped test copy's cache. Restart must repair it.
+        [IO.File]::WriteAllText((Join-Path $extracted 'obsolete.js'),'old cache')
+        [IO.File]::AppendAllText((Join-Path $extracted 'index.html'),'<!-- bad cache -->')
+    }
     if($InitialPort -and ($first -lt $InitialPort -or $first -ge $InitialPort+20)){throw 'Runtime test escaped its architecture port range'}
     $second=Start-TestApp 'reuse';Stop-TestApp
+    if($extracted){
+        if(Test-Path (Join-Path $extracted 'obsolete.js')){throw 'Corrupt extracted cache was reused'}
+        & node (Join-Path $PSScriptRoot 'web_assets.cjs') verify --mode $mode --artifact $extracted
+        if($LASTEXITCODE -ne 0){throw 'Repaired extraction failed verification'}
+    }
     if($first -ne $second){throw "Saved port was not reused: $first -> $second"}
     $blocker=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,$second)
     $blocker.Server.ExclusiveAddressUse=$true
     $blocker.Start()
     $third=Start-TestApp 'conflict';Stop-TestApp
     if($third -le $second){throw 'Occupied port was not incremented'}
-    @{passed=$true;buildMode=$mode;webMode=$webManifest.viteMode;initialPort=$seededPort;firstPort=$first;reusedPort=$second;conflictPort=$third;anonymousHtmlStatus=403} |
+    @{passed=$true;buildMode=$mode;webMode=$webManifest.viteMode;initialPort=$seededPort;firstPort=$first;reusedPort=$second;conflictPort=$third;anonymousHtmlStatus=403;zipExtractionVerified=($null -ne $extracted);extractedDirectory=$extracted;damagedExtractionRepaired=($null -ne $extracted)} |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $OutputDirectory 'report.json') -Encoding utf8
     Get-Content -LiteralPath (Join-Path $OutputDirectory 'report.json')
     Write-Output "Report: $OutputDirectory"

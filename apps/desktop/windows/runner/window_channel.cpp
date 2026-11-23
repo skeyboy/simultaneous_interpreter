@@ -130,6 +130,7 @@ void FlutterWindow::ConfigureWindowChannel() {
         return decoded;
       };
       const auto app = text("appTitle"), logs = text("logsTitle"), show = text("showMain"), exit = text("exit");
+      if (!log_viewer_) caption_.SetRefreshLabel(text("refreshPage"));
       if (app.empty() || logs.empty() || show.empty() || exit.empty()) {
         result->Error("INVALID_ARGUMENT", "Missing localization label"); return;
       }
@@ -378,7 +379,7 @@ flutter::EncodableValue FlutterWindow::WindowState() {
     {EncodableValue("width"), EncodableValue(static_cast<int32_t>(bounds.right - bounds.left))},
     {EncodableValue("height"), EncodableValue(static_cast<int32_t>(bounds.bottom - bounds.top))},
     {EncodableValue("clientWidth"), EncodableValue(::MulDiv(client.right, 96, dpi))},
-    {EncodableValue("clientHeight"), EncodableValue(::MulDiv(client.bottom, 96, dpi))},
+    {EncodableValue("clientHeight"), EncodableValue(::MulDiv(client.bottom - CaptionInset(GetHandle()), 96, dpi))},
     {EncodableValue("mode"), EncodableValue(presentation_.floating() ? "floating" : "normal")},
     {EncodableValue("titleBarVisible"), EncodableValue((::GetWindowLongPtr(GetHandle(), GWL_STYLE) & WS_CAPTION) != 0)},
     {EncodableValue("resizable"), EncodableValue((::GetWindowLongPtr(GetHandle(), GWL_STYLE) & WS_THICKFRAME) != 0)},

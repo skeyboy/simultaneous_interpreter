@@ -15,8 +15,12 @@ if ($startup.url) { throw 'Packaged application uses an external startup URL.' }
 # Isolate only the test copy's storage and single-instance identity. All Web
 # resource bytes and the executable remain identical to the archived package.
 $profile = 'ci-' + [Guid]::NewGuid().ToString('N')
-$manifest.runtimeProfile = $profile
-$manifest | ConvertTo-Json -Depth 12 | Set-Content $manifestPath -Encoding utf8
+$webProfile = $manifest.runtimeProfile
+if ($manifest.packageFormat -ne 'zip-v1') {
+    $manifest.runtimeProfile = $profile
+    $webProfile = $profile
+    $manifest | ConvertTo-Json -Depth 12 | Set-Content $manifestPath -Encoding utf8
+}
 [IO.File]::WriteAllText("$bundle/runtime-profile.txt",$profile)
 $originalLocalAppData=$env:LOCALAPPDATA
 $env:LOCALAPPDATA=Join-Path $Directory 'userdata'
@@ -24,7 +28,7 @@ $process=$null
 try {
     if($InitialPort){
         . (Join-Path $PSScriptRoot '../windows/runtime_test_port.ps1')
-        $null=Initialize-PackageRuntimeTestPort -LocalAppData $env:LOCALAPPDATA -BuildMode $BuildMode -Profile $profile -InitialPort $InitialPort
+        $null=Initialize-PackageRuntimeTestPort -LocalAppData $env:LOCALAPPDATA -BuildMode $BuildMode -Profile $webProfile -InitialPort $InitialPort
     }
     $process = Start-Process "$bundle/simultaneous_interpreter.exe" -WorkingDirectory $bundle -WindowStyle Hidden -PassThru
     $ready = $false
@@ -34,7 +38,7 @@ try {
         foreach ($listener in $listeners) {
             try {
                 $web = Invoke-RestMethod "http://localhost:$($listener.LocalPort)/web-build.json" -TimeoutSec 2
-                if ($web.webCommit -eq $WebCommit -and $web.runtimeProfile -eq $profile -and $web.appMode -eq $BuildMode) {
+                if ($web.webCommit -eq $WebCommit -and $web.runtimeProfile -eq $webProfile -and $web.appMode -eq $BuildMode) {
                     if($InitialPort -and ($listener.LocalPort -lt $InitialPort -or $listener.LocalPort -ge $InitialPort+20)){throw 'Smoke test escaped its architecture port range.'}
                     $ready = $true; break
                 }

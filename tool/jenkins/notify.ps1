@@ -10,7 +10,18 @@ $buildUrl = ConvertTo-SiPublicUrl -Url $env:BUILD_URL -BaseUrl $publicBase
 $recordPath = Join-Path $env:WORKSPACE 'build-record.json'
 $record = if (Test-Path $recordPath) { Get-Content $recordPath -Raw | ConvertFrom-Json } else { $null }
 $success = $env:SI_BUILD_STATUS -eq 'SUCCESS'
+$ossRequested = $env:SI_UPLOAD_OSS -eq 'true'
+$ossReportPath = Join-Path $env:WORKSPACE 'artifacts/oss-upload.json'
+if ($success -and $ossRequested) {
+    $ossReport = Get-Content $ossReportPath -Raw | ConvertFrom-Json
+    if ($ossReport.status -ne 'SUCCESS' -or $ossReport.publicUrl -ne 'https://cdn.pnutsai.com/download/app/interpreter-pnuts.exe') {
+        throw 'OSS upload receipt missing or invalid; success notification blocked.'
+    }
+}
 $lines = @("**状态：$env:SI_BUILD_STATUS**", "[构建记录]($buildUrl)")
+if ($success -and $ossRequested) {
+    $lines += '[OSS 下载安装包](https://cdn.pnutsai.com/download/app/interpreter-pnuts.exe)'
+}
 if ($success) {
     if (-not $env:JENKINS_LOGIN_USERNAME -or -not $env:JENKINS_LOGIN_PASSWORD) { throw 'Requested Jenkins login notification credential is missing.' }
     $lines += @("[Jenkins 登录]($publicBase)","登录账号：$env:JENKINS_LOGIN_USERNAME","登录密码：$env:JENKINS_LOGIN_PASSWORD")

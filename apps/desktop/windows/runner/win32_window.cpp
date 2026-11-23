@@ -170,6 +170,9 @@ Win32Window::MessageHandler(HWND hwnd,
                             UINT const message,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
+  if (const auto result = caption_.HandleMessage(message, wparam, lparam)) {
+    return *result;
+  }
   switch (message) {
     case WM_DESTROY:
       window_handle_ = nullptr;
@@ -249,6 +252,7 @@ void Win32Window::SetChildContent(HWND content) {
 RECT Win32Window::GetClientArea() {
   RECT frame;
   GetClientRect(window_handle_, &frame);
+  frame.top = CaptionInset(window_handle_);
   return frame;
 }
 

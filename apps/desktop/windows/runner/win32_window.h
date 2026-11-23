@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include "window_caption.h"
 
 // A class abstraction for a high DPI-aware Win32 Window. Intended to be
 // inherited from by classes that wish to specialize with custom
@@ -56,6 +57,7 @@ class Win32Window {
   RECT GetClientArea();
 
  protected:
+  WindowCaption caption_;
   // Processes and route salient window messages for mouse handling,
   // size change and DPI. Delegates handling of these to member overloads that
   // inheriting classes can handle.

@@ -6,7 +6,8 @@ const os = require('node:os');
 const {spawnSync} = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const cache = require('./web_build_cache.cjs');
-const {resolveScript} = require('./web_script_policy.cjs');
+const zip = require('./web_zip.cjs');
+const {resolveScript,runtimeCommand} = require('./web_script_policy.cjs');
 let timings = [];
 function timed(name, action) {
   const start = performance.now();
@@ -51,12 +52,35 @@ function tree(directory) {
 }
 function verify(directory, mode) {
   const manifest = readJson(path.join(directory, 'web-build.json'));
-  if (manifest.schemaVersion !== 1 || manifest.appMode !== mode || manifest.entryPath !== '/interpreter' ||
+  if (manifest.schemaVersion !== 1 || manifest.appMode !== mode || manifest.entryPath !== (manifest.routerType === 'hash' ? '/#/interpreter' : '/interpreter') ||
       !/^[a-zA-Z0-9_-]{1,80}$/.test(manifest.runtimeProfile) || !/^[0-9a-f]{40}$/.test(manifest.webCommit)) throw new Error('Invalid Web artifact identity');
+  if (manifest.packageFormat === 'zip-v1') {
+    if (JSON.stringify(files(directory)) !== JSON.stringify(['web-build.json','web.zip'])) throw Error('Unexpected files beside Web ZIP');
+    const bytes=fs.readFileSync(path.join(directory,'web.zip'));
+    if(bytes.length!==manifest.archiveBytes || hash(bytes)!==manifest.archiveSha256)throw Error('Web ZIP hash mismatch');
+    const entries=zip.decode(bytes), inside=JSON.parse(entries.get('web-build.json')?.toString() || '{}');
+    const actual=[...entries].filter(([name])=>name!=='web-build.json').sort(([a],[b])=>a<b?-1:a>b?1:0).map(([name,data])=>({path:name,sha256:hash(data)}));
+    if(!entries.has('index.html') || JSON.stringify(actual)!==JSON.stringify(manifest.files) || hash(JSON.stringify(actual))!==manifest.resourceSha256 ||
+       ['schemaVersion','entryPath','appMode','runtimeProfile','webCommit','resourceSha256'].some(key=>inside[key]!==manifest[key]) ||
+       JSON.stringify(inside.files)!==JSON.stringify(actual))throw Error('Web ZIP contents do not match manifest');
+    return manifest;
+  }
   if (!fs.existsSync(path.join(directory, 'index.html'))) throw new Error('Web index.html is missing');
   const actual = tree(directory);
   if (JSON.stringify(manifest.files) !== JSON.stringify(actual.files) || manifest.resourceSha256 !== actual.resourceSha256) throw new Error('Web artifact contents do not match its manifest');
   return manifest;
+}
+function installZip(source, mode) {
+  const manifest=verify(source,mode), target=path.join(root,'apps/desktop/assets/web',mode);
+  if(manifest.packageFormat==='zip-v1'){replaceGenerated(target,source);return;}
+  const staging=fs.mkdtempSync(path.join(os.tmpdir(),'si-web-zip-'));
+  try {
+    const entries=new Map(files(source).map(name=>[name,fs.readFileSync(path.join(source,name))]));
+    const bytes=zip.encode(entries);
+    fs.writeFileSync(path.join(staging,'web.zip'),bytes);
+    fs.writeFileSync(path.join(staging,'web-build.json'),JSON.stringify({...manifest,packageFormat:'zip-v1',archiveSha256:hash(bytes),archiveBytes:bytes.length},null,2)+'\n');
+    verify(staging,mode);replaceGenerated(target,staging);
+  } finally {fs.rmSync(staging,{recursive:true,force:true});}
 }
 function replaceGenerated(target, source) {
   const allowed = path.join(root, 'apps', 'desktop', 'assets', 'web') + path.sep;
@@ -90,14 +114,17 @@ function main(options) {
   if (options.command === 'verify') {
     const manifest=verify(path.resolve(options.artifact),mode);
     console.log(JSON.stringify({appMode:manifest.appMode,viteMode:manifest.viteMode,webBranch:manifest.webBranch,webCommit:manifest.webCommit,webRepositoryUrl:manifest.webRepositoryUrl,
-      resourceSha256:manifest.resourceSha256,runtimeProfile:manifest.runtimeProfile,fileCount:manifest.files.length})); return;
+      resourceSha256:manifest.resourceSha256,runtimeProfile:manifest.runtimeProfile,fileCount:manifest.files.length,
+      packageFormat:manifest.packageFormat,archiveSha256:manifest.archiveSha256,archiveBytes:manifest.archiveBytes})); return;
   }
   if (options.command === 'install') {
     const source = path.resolve(options.artifact); verify(source, mode);
-    replaceGenerated(path.join(root, 'apps/desktop/assets/web', mode), source);
+    installZip(source, mode);
     console.log(`Installed ${mode} Web resources`); return;
   }
   if (options.command !== 'build') throw new Error('Expected build, install or verify');
+  // Fresh builds must not keep an earlier ZIP available after a failed build.
+  fs.rmSync(path.join(root,'apps/desktop/assets/web',mode),{recursive:true,force:true});
   const config = readJson(path.join(root, 'config/web-build.json'));
   if (Number(process.versions.node.split('.')[0]) !== config.nodeMajor) throw new Error(`Use Node ${config.nodeMajor}.x`);
   const npmVersion = run(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['--version'], {shell: process.platform === 'win32'});
@@ -159,14 +186,15 @@ function main(options) {
   const cacheDirectory = path.resolve(options['cache-directory'] || path.join(process.env.LOCALAPPDATA || os.homedir(), 'SimultaneousInterpreter', 'build-cache', 'web-v1'));
   if (process.platform === 'win32' && !/^[a-zA-Z]:[\\/]/.test(cacheDirectory)) throw new Error('Web cache must be on a local drive');
   const remoteIdentity = git(source, ['remote','get-url','origin']);
-  const toolIdentity = hash(Buffer.concat([fs.readFileSync(__filename), fs.readFileSync(path.join(__dirname, 'web_build_cache.cjs')), fs.readFileSync(path.join(__dirname, 'web_script_policy.cjs'))]));
+  const toolIdentity = hash(Buffer.concat([fs.readFileSync(__filename), fs.readFileSync(path.join(__dirname, 'web_zip.cjs')), fs.readFileSync(path.join(__dirname, 'web_build_cache.cjs')), fs.readFileSync(path.join(__dirname, 'web_script_policy.cjs'))]));
   const environment = cache.environmentIdentity();
   const identity = {schema:1, repository:hash(remoteIdentity), commit, mode, viteMode, npmScript, node:process.version, npm:npmVersion,
     platform:process.platform, architecture:process.arch, environment, toolIdentity, configuration:hash(JSON.stringify(config))};
   const key = cache.digest(identity);
   const cachedArtifact = path.join(cacheDirectory, 'artifacts', key);
   return cache.withCacheLock(cacheDirectory, () => {
-  const useCache = options['no-cache'] !== 'true';
+  fs.rmSync(path.join(cacheDirectory,'artifacts'),{recursive:true,force:true});
+  const useCache = false; // Every Web source build is fresh; frozen artifacts are installed separately.
   const cachedManifest = useCache ? timed('cache-verify', () => cache.readArtifact(cachedArtifact, mode, key, verify)) : null;
   function installArtifact(sourceArtifact, hit) {
     timed('artifact-install', () => {
@@ -178,7 +206,7 @@ function main(options) {
       Object.assign(manifest, {appBranch, appCommit:context.appCommit || git(root,['rev-parse','HEAD']), webBranch:branch || null});
       fs.writeFileSync(path.join(artifact, 'web-build.json'), JSON.stringify(manifest,null,2)+'\n');
       verify(artifact, mode);
-      replaceGenerated(path.join(root,'apps/desktop/assets/web',mode),artifact);
+      installZip(artifact,mode);
     });
     if (options.timings) fs.writeFileSync(path.resolve(options.timings), JSON.stringify({cacheHit:hit, cacheKey:key, webCommit:commit, timings},null,2)+'\n');
     console.log(`Web artifact: ${artifact}`);
@@ -203,6 +231,7 @@ function main(options) {
   // npm and Vite run on a local drive even when the host source is on a share.
   const working = useCache ? path.join(cacheDirectory, 'sandboxes', mode, dependencyKey) : path.join(os.tmpdir(), 'si-web-build', mode, crypto.randomUUID());
   fs.mkdirSync(working, {recursive: true});
+  try {
   const snapshot = path.join(working,'source');
   const objectSource = context.webObjectRepository || source;
   if (context.webObjectRepository) {
@@ -255,9 +284,18 @@ function main(options) {
   });
   const dist = path.join(working,'dist');
   if (npmScript) {
+    // POSIX inline env assignments are invalid in Windows cmd.exe. Adapt only
+    // this verified script in the disposable checkout, keeping its original
+    // command/SHA in provenance and passing the exact env through spawn.
+    const packageFile=path.join(snapshot,'package.json'), originalPackage=fs.readFileSync(packageFile);
+    const adapted=JSON.parse(originalPackage);adapted.scripts[npmScript.name]=runtimeCommand(npmScript);
+    fs.writeFileSync(packageFile,JSON.stringify(adapted,null,2));
+    if(npmScript.postBuild)fs.mkdirSync(path.join(snapshot,'scripts/zip'),{recursive:true});
+    try {
     timed('npm-script', () => run(npm, ['run', npmScript.name], {
-      cwd:snapshot, stdio:'inherit', shell:process.platform==='win32', env:{...process.env,VITE_ROUTER_TYPE:'history'}
+      cwd:snapshot, stdio:'inherit', shell:process.platform==='win32', env:{...process.env,VITE_ROUTER_TYPE:npmScript.routerType || 'history',...(npmScript.showConsole?{VITE_SHOW_CONSOLE:'true'}:{})}
     }));
+    } finally {fs.writeFileSync(packageFile,originalPackage);}
     const output = path.join(snapshot,'dist');
     if (!fs.existsSync(path.join(output,'index.html'))) throw Error('npm script did not produce dist/index.html');
     if (fs.existsSync(dist)) fs.rmSync(dist, {recursive:true,force:true});
@@ -268,13 +306,15 @@ function main(options) {
   const resource = tree(dist);
   const remote=git(source,['remote','get-url','origin']).replace(/^git@github.com:/,'https://github.com/').replace(/\.git$/,'');
   const remoteUrl=new URL(remote);remoteUrl.username='';remoteUrl.password='';
-  const manifest = {schemaVersion:1,appMode:mode,viteMode,entryPath:'/interpreter',runtimeProfile:`interpreter-${viteMode}`,webRepositoryUrl:remoteUrl.toString().replace(/\/$/,''),
+  const routerType=npmScript?.routerType || 'history';
+  const manifest = {schemaVersion:1,appMode:mode,viteMode,routerType,entryPath:routerType==='hash'?'/#/interpreter':'/interpreter',runtimeProfile:`interpreter-${viteMode}${routerType==='hash'?'-hash':''}`,webRepositoryUrl:remoteUrl.toString().replace(/\/$/,''),
     appBranch,appCommit:context.appCommit || git(root,['rev-parse','HEAD']),webBranch:branch||null,webCommit:commit,nodeVersion:process.versions.node,npmVersion,npmScript,
     cacheKey:key,lockfileSha256:hash(fs.readFileSync(path.join(snapshot,'package-lock.json'))),builtAtUtc:new Date().toISOString(),...resource};
   fs.writeFileSync(path.join(dist,'web-build.json'),JSON.stringify(manifest,null,2)+'\n');
   verify(dist,mode);
   if (useCache) timed('cache-publish', () => cache.publishArtifact(dist,cachedArtifact,verify,mode));
   installArtifact(dist, false);
+  } finally { if (!useCache) fs.rmSync(working, {recursive:true,force:true}); }
   });
 }
 module.exports={tree,verify,parse,replaceGenerated};

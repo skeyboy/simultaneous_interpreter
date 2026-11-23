@@ -26,7 +26,7 @@ $command = @"
 @echo off
 call "$vcvars" $target
 if errorlevel 1 exit /b 1
-cl /nologo /std:c++17 /EHsc /MDd /DUNICODE /D_UNICODE /DNOMINMAX /I"$flutterRuntime" "$testSource" "$root\apps\desktop\windows\runner\win32_window.cpp" "$flutterRuntime\flutter_windows.dll.lib" user32.lib advapi32.lib dwmapi.lib /Fe:activation_test.exe
+cl /nologo /std:c++17 /EHsc /MDd /DUNICODE /D_UNICODE /DNOMINMAX /I"$flutterRuntime" "$testSource" "$root\apps\desktop\windows\runner\win32_window.cpp" "$root\apps\desktop\windows\runner\window_caption.cpp" "$flutterRuntime\flutter_windows.dll.lib" user32.lib gdi32.lib comctl32.lib advapi32.lib dwmapi.lib /Fe:activation_test.exe
 if errorlevel 1 exit /b 1
 set "PATH=$flutterRuntime;%PATH%"
 activation_test.exe

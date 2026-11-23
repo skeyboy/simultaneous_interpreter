@@ -1,0 +1,29 @@
+{
+  "verifiedAt": "2026-11-23T07:43:31.973Z",
+  "jenkinsBuildUrl": "http://192.168.0.37:18080/job/simultaneous-interpreter-oss-verification/1/",
+  "result": "SUCCESS",
+  "sourceBuild": 24,
+  "credentialId": "pnuts-oss-upload-account",
+  "upload": {
+    "directory": "download/app",
+    "publicUrl": "https://cdn.pnutsai.com/download/app/interpreter-pnuts.exe",
+    "sourceName": "simultaneous-interpreter-2.3.8+24-windows-universal-release-setup.exe",
+    "sha256": "80a7c8bb35f0b86a16cbc49c10ffefae588888a5eb77f943fcc29a3f920dbf80",
+    "status": "SUCCESS",
+    "uploaded": {
+      "name": "interpreter-pnuts.exe",
+      "size": 78261918,
+      "replaced": true
+    }
+  },
+  "download": {
+    "url": "https://cdn.pnutsai.com/download/app/interpreter-pnuts.exe",
+    "status": 200,
+    "size": 78261918,
+    "sha256": "80a7c8bb35f0b86a16cbc49c10ffefae588888a5eb77f943fcc29a3f920dbf80",
+    "expectedSha256": "80a7c8bb35f0b86a16cbc49c10ffefae588888a5eb77f943fcc29a3f920dbf80",
+    "match": true,
+    "overwriteConfirmed": true
+  },
+  "notification": "Lark notification sent"
+}

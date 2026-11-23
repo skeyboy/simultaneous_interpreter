@@ -65,6 +65,7 @@ class FlutterWindow : public Win32Window {
   flutter::EncodableValue initial_data_;
   std::vector<std::unique_ptr<FlutterWindow>> children_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> page_actions_channel_;
   void ConfigureWindowChannel();
   void ConfigureWebRuntimeChannel();
   void ConfigureUpdateChannel();

@@ -62,6 +62,7 @@ node tool/jenkins/download-plugins.cjs C:/si-jenkins
 - `TARGET_ARCH`：本机支持的 `arm64`、`x64` 或 `universal`。
 - `APP_REF`：应用分支或完整 SHA，默认 main。
 - `APP_VERSION`：可选 major.minor.patch，留空读取源码版本。
+- `UPLOAD_OSS`：默认不勾选。勾选确认将验证后的安装器覆盖上传到 `download/app/interpreter-pnuts.exe`；成功推送增加固定地址 `https://cdn.pnutsai.com/download/app/interpreter-pnuts.exe`。不区分版本、模式或架构，最后一次成功上传替换之前的文件。
 - `SOURCE_BUILD`：原任务历史构建编号，留空构建分支最新版；非空时固定原记录的应用/Web SHA、模式、script，但分配新的 build number，目标架构可另选。
 
 Rebuild 按钮可以复用和修改参数，但仅重填原分支不保证源码不变。需要固定源码时必须填写 `SOURCE_BUILD`。记录保存在每次构建归档及 `C:\si-jenkins\records\<编号>.json`。原记录、对应 commit、外部依赖与工具快照应长期保留；目前重建使用当前已部署工具策略，记录其 revision，不能承诺字节级一致。原始 SHA 不可用或 script 不再被策略支持时明确失败，不回退到分支最新版本。
@@ -75,6 +76,12 @@ Rebuild 按钮可以复用和修改参数，但仅重填原分支不保证源码
 `tool/build_web.ps1 -NpmScript build:gray ...` 会真正执行 `npm run build:gray`，然后检查 dist/index.html，生成包含脚本摘要的 manifest，并复用现有资源摘要校验。原有直接 Vite 构建方式继续可用。script、环境、源码 SHA、锁文件与工具实现均参与缓存标识。
 
 ## 下载、通知与保留
+
+OSS 上传复用 pnuts-app APK 的认证协议：Jenkins Username/Password 凭据 `pnuts-oss-upload-account` → `POST /api/auth/login` → Bearer Token → 流式 multipart `POST /api/upload`（`directory=download/app`、`keepOriginalName=true`、文件名固定为 `interpreter-pnuts.exe`）。默认服务为 `http://39.108.75.131:5000`，可通过节点环境变量 `OSS_API_BASE_URL` 指定服务根地址；公开下载域名固定。凭据只在上传阶段绑定，不写入报告、工具快照或应用。
+
+上传前要求 artifacts 中恰有一个 `*-setup.exe`，并校验对应 `<packageName>.sha256` 中的安装器记录；遵循现有服务 500 MiB 请求限制，文件最多 499 MiB。构建和 Jenkins 归档完成后才上传；核对回执的 success、文件名、大小后才发成功消息。失败使主构建失败，默认不推送，归档安装包及 `oss-upload.json` 可供排查。未勾选时继续原有 Jenkins 下载通知。上传结果记录在 build-record.json 的 ossUpload 中。CDN 缓存刷新遵循现有分发服务策略，上传接口回执不代表所有 CDN 节点已立即更新。
+
+2026-11-23 验证：`node --test tool/test_jenkins_oss.mjs` 的 3 组测试通过（本地 HTTP 服务验证登录、Bearer、multipart、同名覆盖参数及错误回执）；`tool/test_jenkins_oss_notify.ps1` 验证通知条件并模拟 webhook，没有向飞书发送测试消息。既有 records、merge、public URL 回归通过。本机 Jenkins 已部署并回读确认布尔参数默认 false，流水线 Groovy 与 PowerShell 语法检查通过。第 24 次归档的 78,261,918 字节 universal 安装器通过真实文件 SHA-256 上传预检；未重新打包。随后已从 pnuts-app Jenkins 安全迁移 `pnuts-oss-upload-account`，实际上传第 24 次构建的 `2.3.8+24` universal 安装器。验证任务 `simultaneous-interpreter-oss-verification #1` 为 SUCCESS，服务回执 `replaced=true`；固定 CDN 地址返回 HTTP 200，大小 78,261,918 字节，完整 SHA-256 与归档一致（`80a7c8bb35f0b86a16cbc49c10ffefae588888a5eb77f943fcc29a3f920dbf80`）。验证通过后已实际发送一次带固定下载地址的飞书成功推送。凭据仅保存在 Jenkins Credentials 中，仓库不保存账号密码。验证任务完成后禁用，防止重复发布历史安装包。证据见 [OSS 实测记录](jenkins-oss-verification.json)。
 
 成功包通过 `archiveArtifacts` 归档，并附 SHA-256 和 build-record.json。飞书消息包含版本、模式、Web 分支、Web SHA、应用 SHA、npm script、架构、启动方式及具体构建的下载地址。按当前开发验证要求，失败和中断默认不发送飞书消息，错误仅保留在 Jenkins 内部；安装时显式增加 `-NotifyFailures` 才启用失败通知。通知重试不会重新编译。
 

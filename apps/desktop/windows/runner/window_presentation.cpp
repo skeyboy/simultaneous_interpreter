@@ -1,5 +1,6 @@
 #include "window_presentation.h"
 #include "window_position.h"
+#include "window_caption.h"
 
 #include <algorithm>
 
@@ -40,6 +41,7 @@ bool WindowPresentation::SetSize(HWND window, std::optional<int> width,
   // a maximized window, moving to the corner or applying floating dimensions.
   RECT initial_bounds{};
   if (entering && !::GetWindowRect(window, &initial_bounds)) return false;
+  client.bottom -= CaptionInset(window);
   SIZE initial_client_size{client.right, client.bottom};
   if (entering && (::IsZoomed(window) || ::IsIconic(window))) {
     // For a maximized/minimized normal window the fallback must retain its
@@ -80,6 +82,7 @@ bool WindowPresentation::SetSize(HWND window, std::optional<int> width,
       (::IsZoomed(window) || ::IsIconic(window))) {
     ::ShowWindow(window, SW_RESTORE);
     if (!::GetClientRect(window, &client)) return rollback();
+    client.bottom -= CaptionInset(window);
     const UINT dpi = ::GetDpiForWindow(window);
     client_width = ::MulDiv(client.right, 96, dpi);
     client_height = ::MulDiv(client.bottom, 96, dpi);
@@ -116,6 +119,7 @@ bool WindowPresentation::SetSize(HWND window, std::optional<int> width,
     if (width || height || requested_x || requested_y) {
       if (::IsZoomed(window) || ::IsIconic(window)) ::ShowWindow(window, SW_RESTORE);
       if (!::GetClientRect(window, &client)) return rollback();
+      client.bottom -= CaptionInset(window);
       const UINT dpi = ::GetDpiForWindow(window);
       client_width = ::MulDiv(client.right, 96, dpi);
       client_height = ::MulDiv(client.bottom, 96, dpi);

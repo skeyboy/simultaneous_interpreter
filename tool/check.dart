@@ -50,6 +50,18 @@ Future<void> main() async {
           '-ExecutionPolicy',
           'Bypass',
           '-File',
+          'tool/test_debug_asset_sync.ps1',
+        ],
+        root,
+      ),
+    if (Platform.isWindows)
+      (
+        powershell,
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
           'tool/test_runtime_test_port.ps1',
         ],
         root,
