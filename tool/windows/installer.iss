@@ -64,14 +64,14 @@ CloseApplications=yes
 RestartApplications=no
 
 [Languages]
-Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Messages]
 ; Inno's default mentions the Windows version even for CPU architecture errors.
 WindowsVersionNotSupported={#ArchitectureError}
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 
 [Files]
 Source: "{#AppIconSource}"; DestDir: "{app}\icons"; DestName: "{#AppIconName}"; Flags: ignoreversion
@@ -108,9 +108,9 @@ Name: "{autodesktop}\{code:LocalizedProductTitle}"; Filename: "{app}\simultaneou
 
 [Run]
 #if TargetArchitecture == "universal"
-Filename: "{app}\bin\{code:InstalledArchitecture}\simultaneous_interpreter.exe"; WorkingDir: "{app}\bin\{code:InstalledArchitecture}"; Description: "Launch {code:LocalizedProductTitle}"; Flags: nowait postinstall skipifsilent; Check: ShouldLaunchApp
+Filename: "{app}\bin\{code:InstalledArchitecture}\simultaneous_interpreter.exe"; WorkingDir: "{app}\bin\{code:InstalledArchitecture}"; Description: "{cm:LaunchProgram,{code:LocalizedProductTitle}}"; Flags: nowait postinstall skipifsilent; Check: ShouldLaunchApp
 #else
-Filename: "{app}\simultaneous_interpreter.exe"; Description: "Launch {code:LocalizedProductTitle}"; Flags: nowait postinstall skipifsilent; Check: ShouldLaunchApp
+Filename: "{app}\simultaneous_interpreter.exe"; Description: "{cm:LaunchProgram,{code:LocalizedProductTitle}}"; Flags: nowait postinstall skipifsilent; Check: ShouldLaunchApp
 #endif
 
 [Code]
