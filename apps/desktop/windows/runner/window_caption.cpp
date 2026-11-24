@@ -201,24 +201,6 @@ std::optional<LRESULT> WindowCaption::HandleMessage(UINT message, WPARAM wparam,
         const auto background = ::CreateSolidBrush(RGB(32,32,32));
         ::FillRect(dc, &header, background);
         ::DeleteObject(background);
-        RECT button{};
-        ::GetWindowRect(button_, &button);
-        POINT right{button.left, button.top};
-        ::ScreenToClient(window_, &right);
-        header.left = Dip(window_, 12);
-        header.right = right.x - Dip(window_, 8);
-        wchar_t title[512]{};
-        ::GetWindowTextW(window_, title, 512);
-        NONCLIENTMETRICSW metrics{sizeof(metrics)};
-        ::SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(metrics),
-            &metrics, 0, ::GetDpiForWindow(window_));
-        const auto font = ::CreateFontIndirectW(&metrics.lfCaptionFont);
-        const auto old = ::SelectObject(dc, font);
-        ::SetBkMode(dc, TRANSPARENT);
-        ::SetTextColor(dc, ::GetForegroundWindow() == window_ ? RGB(220,220,220) : RGB(140,140,140));
-        ::DrawTextW(dc, title, -1, &header, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
-        ::SelectObject(dc, old);
-        ::DeleteObject(font);
         ::EndPaint(window_, &paint);
         return 0;
       }
