@@ -28,7 +28,7 @@ async function main(root) {
     selected.set(name,plugin);
     plugin.dependencies.filter(d=>!d.optional).forEach(d=>add(d.name));
   }
-  ['workflow-aggregator','uno-choice','rebuild','credentials-binding','pipeline-utility-steps','plain-credentials','copyartifact'].forEach(add);
+  ['workflow-aggregator','pipeline-stage-view','uno-choice','rebuild','credentials-binding','pipeline-utility-steps','plain-credentials','copyartifact'].forEach(add);
   const directory=path.join(root,'home/plugins');fs.mkdirSync(directory,{recursive:true});
   const pending=[...selected.entries()];
   let completed=0;

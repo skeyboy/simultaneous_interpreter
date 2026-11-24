@@ -2,6 +2,12 @@
 
 主入口为 `simultaneous-interpreter` 参数化 Pipeline。`WEB_BRANCH`、`BUILD_MODE`、`WEB_SCRIPT` 分别控制 Web 分支、Flutter Debug/Release、实际执行的 npm script。Web 环境和应用模式独立；Release 可以携带测试环境 Web。启动固定使用内置 assets 的 loopback HTTP 服务，不接受外部启动 URL。
 
+## Stage View 阶段看板
+
+任务首页显示 Stage View，可按构建对比各阶段状态和耗时；左侧 **Full Stage View** 打开完整看板。主任务入口为 `http://192.168.0.37:18080/job/simultaneous-interpreter/workflow-stage/`。x64 和 ARM64 子任务也各自提供看板，主任务的 Build architecture pipelines 阶段汇总等待子任务的时间；子任务内部阶段需进入对应子任务查看。
+
+`tool/jenkins/download-plugins.cjs` 将 `pipeline-stage-view` 列为显式安装项，并自动解析依赖、核验官方 SHA-256。2026-11-24 本机安装并动态启用 Stage View 2.41、pipeline-rest-api 2.41、pipeline-graph-analysis 254.v0f63a_a_447dca_；无需重启。已确认任务页的看板标记及 Full Stage View 入口、阶段 REST API 正常，第 29 次的 9 个阶段均可读取状态和耗时，插件加载失败列表为空。历史构建已有 stage 数据，无需重新打包即可查看。看板沿用 Jenkins 后台登录认证。
+
 ## 总流水线与多架构子流水线
 
 | 任务 | 节点标签 | 职责 |
