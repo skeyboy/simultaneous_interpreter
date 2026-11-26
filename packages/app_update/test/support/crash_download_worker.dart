@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:interpreter_app_update/interpreter_app_update.dart';
 
-import '../update_test.dart' show FakePlatform;
+import 'fake_update_platform.dart' show FakePlatform;
 
 Future<void> main(List<String> args) async {
   stdout.writeln('worker-started');

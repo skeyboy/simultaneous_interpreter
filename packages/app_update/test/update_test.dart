@@ -9,65 +9,10 @@ import 'package:interpreter_app_update/interpreter_app_update.dart';
 import 'package:interpreter_web_bridge/interpreter_web_bridge.dart';
 import 'package:test/test.dart';
 
-final hostInfo = <String, Object?>{
-  'appId': 'simultaneous_interpreter',
-  'platform': 'windows',
-  'osArch': 'arm64',
-  'processArch': 'arm64',
-  'version': '1.0.0',
-  'buildNumber': 1,
-  'releaseSequence': 1,
-  'updateChannel': 'stable',
-  'appMode': 'release',
-  'packageLayout': 'arm64',
-  'osBuild': 22621,
-};
+import 'support/fake_update_platform.dart';
+
 Matcher fault(String code) =>
     isA<UpdateFault>().having((fault) => fault.code, 'code', code);
-
-class FakePlatform implements UpdatePlatform {
-  bool busy = true;
-  int verifications = 0;
-  int handoffs = 0;
-  int exits = 0;
-  bool invalidInstaller = false;
-  int diskBytes = 1024 * 1024 * 1024;
-  UpdateJson? outcome;
-  UpdateFault? handoffError;
-  @override
-  bool canInstall = true;
-  @override
-  UpdateJson info = {...hostInfo};
-  @override
-  Future<void> verifyInstaller(File file) async {
-    verifications++;
-    if (invalidInstaller)
-      throw const UpdateFault('PACKAGE_SIGNATURE_INVALID', 'Invalid signature');
-  }
-
-  @override
-  Future<bool> isBusy() async => busy;
-  @override
-  Future<int?> availableBytes(Directory directory) async => diskBytes;
-  @override
-  Future<void> handoff({
-    required File file,
-    required UpdateJson task,
-    required Directory directory,
-  }) async {
-    expect(await file.exists(), isTrue);
-    handoffs++;
-    if (handoffError != null) throw handoffError!;
-  }
-
-  @override
-  Future<void> exitApplication() async {
-    exits++;
-  }
-
-  @override
-  Future<UpdateJson?> installationResult(Directory directory) async => outcome;
-}
 
 class Fixture {
   final bytes = utf8.encode('MZ complete release package for transport tests.');
@@ -236,26 +181,47 @@ void main() {
       f.directory.path,
       f.url,
     ]);
-    final errors = child.stderr.transform(utf8.decoder).join();
+    final stderr = StringBuffer();
+    final errors = child.stderr.transform(utf8.decoder).forEach(stderr.write);
     final lines = <String>[];
-    try {
-      await child.stdout
-          .transform(utf8.decoder)
-          .transform(const LineSplitter())
-          .map((line) {
-            lines.add(line);
-            return line;
-          })
-          .firstWhere((line) => line == 'checkpoint')
-          .timeout(
-            const Duration(seconds: 45),
-            onTimeout: () => throw StateError(
-              'Worker checkpoint missing: $lines; HTTP ranges=${f.ranges}',
-            ),
+    final output = StreamIterator(
+      child.stdout.transform(utf8.decoder).transform(const LineSplitter()),
+    );
+    Future<void> waitForSignal(String signal, Duration timeout) async {
+      final watch = Stopwatch()..start();
+      String diagnostics() =>
+          'stdout=$lines; stderr=$stderr; HTTP ranges=${f.ranges}';
+      while (true) {
+        final remaining = timeout - watch.elapsed;
+        if (remaining <= Duration.zero) {
+          throw StateError('Worker $signal timed out: ${diagnostics()}');
+        }
+        final hasLine = await output.moveNext().timeout(
+          remaining,
+          onTimeout: () =>
+              throw StateError('Worker $signal timed out: ${diagnostics()}'),
+        );
+        if (!hasLine) {
+          final code = await child.exitCode;
+          await errors;
+          throw StateError(
+            'Worker exited ($code) before $signal: ${diagnostics()}',
           );
+        }
+        lines.add(output.current);
+        if (output.current == signal) return;
+      }
+    }
+
+    try {
+      // Cold Dart compilation precedes main(), especially on loaded CI hosts.
+      // Bound it separately so it cannot consume the HTTP checkpoint budget.
+      await waitForSignal('worker-started', const Duration(minutes: 2));
+      await waitForSignal('checkpoint', const Duration(seconds: 20));
       expect(child.kill(ProcessSignal.sigkill), true);
       await child.exitCode;
-      expect(await errors, isEmpty);
+      await errors;
+      expect(stderr.toString(), isEmpty);
       final persisted = jsonDecode(
         await File('${f.directory.path}/state.json').readAsString(),
       ) as Map;
@@ -285,9 +251,11 @@ void main() {
     } finally {
       child.kill();
       await child.exitCode;
+      await output.cancel();
+      await errors;
       if (!f.holdDownload!.isCompleted) f.holdDownload!.complete();
     }
-  }, timeout: const Timeout(Duration(seconds: 90)));
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   for (final unsigned in [true, false]) {
     for (final reuseOperation in [true, false]) {
