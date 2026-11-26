@@ -1,0 +1,76 @@
+{
+  "verifiedAt": "2026-11-26T14:39:03.403Z",
+  "build": 32,
+  "status": "SUCCESS",
+  "version": "2.3.8+31",
+  "buildUrl": "http://192.168.0.37:18080/job/simultaneous-interpreter/32/",
+  "appCommit": "b7cda454835823394f9c61a7c7e18c869da502b6",
+  "webCommit": "9440f6f104c421a1b750fbdef16f69b03a90ab70",
+  "children": {
+    "arm64": {
+      "number": 16,
+      "url": "http://192.168.0.37:18080/job/simultaneous-interpreter-arm64/16/",
+      "result": "SUCCESS"
+    },
+    "x64": {
+      "number": 17,
+      "url": "http://192.168.0.37:18080/job/simultaneous-interpreter-x64/17/",
+      "result": "SUCCESS"
+    }
+  },
+  "oss": {
+    "directory": "download/app",
+    "publicUrl": "https://cdn.pnutsai.com/download/app/interpreter-pnuts.exe",
+    "sourceName": "simultaneous-interpreter-2.3.8+31-windows-universal-release-setup.exe",
+    "sha256": "81d0a442dd12df99db239ef76ea0371b4bfb77dfbbefd01e00ce7a9b52788202",
+    "status": "SUCCESS",
+    "uploaded": {
+      "name": "interpreter-pnuts.exe",
+      "size": 62785939,
+      "replaced": false
+    }
+  },
+  "installation": {
+    "byteIdentical": true,
+    "passed": true,
+    "buildMode": "release",
+    "architecture": "arm64",
+    "verifiedFiles": 33,
+    "onlySelectedArchitecture": true
+  },
+  "x64Flutter": "C:/fl/flutter",
+  "runtime": {
+    "x64": {
+      "passed": true,
+      "firstPort": 38120,
+      "initialPort": 38120,
+      "extractedDirectory": "C:\\sj\\x64-17-p32\\input\\runtime-validation\\userdata\\SimultaneousInterpreter\\web\\release\\c9ecbce0cd45\\2.3.8+31\\6354b615398a4136\\content",
+      "conflictPort": 38121,
+      "damagedExtractionRepaired": true,
+      "webMode": "production",
+      "zipExtractionVerified": true,
+      "buildMode": "release",
+      "anonymousHtmlStatus": 403,
+      "reusedPort": 38120
+    },
+    "arm64": {
+      "conflictPort": 39121,
+      "anonymousHtmlStatus": 403,
+      "buildMode": "release",
+      "passed": true,
+      "damagedExtractionRepaired": true,
+      "initialPort": 39120,
+      "webMode": "production",
+      "firstPort": 39120,
+      "zipExtractionVerified": true,
+      "extractedDirectory": "C:\\sj\\arm64-16-p32\\input\\runtime-validation\\userdata\\SimultaneousInterpreter\\web\\release\\c9ecbce0cd45\\2.3.8+31\\6354b615398a4136\\content",
+      "reusedPort": 39120
+    }
+  },
+  "cdn": {
+    "httpStatus": 200,
+    "contentLength": 62785939,
+    "fullDigestVerified": false
+  },
+  "notification": "Lark notification sent"
+}
