@@ -84,6 +84,8 @@ node tool/jenkins/download-plugins.cjs C:/si-jenkins
 
 Git 的 fetch/ls-remote/clone 仅对连接重置、DNS、超时、HTTP 408/429/5xx 等可识别的传输瞬断最多尝试三次，间隔 1/2 秒。认证、证书、远端分支不存在、本地引用冲突、SDK/编译和断言错误立即失败，不盲目重跑流水线。Web 构建失败不回退到旧资源。更新中断续传测试仍执行真实 HTTP、强制终止、Range 和完整性校验，启动与下载分别计时，保留退出码及 stdout/stderr 诊断。
 
+2026-11-27 已部署并验证 `validate-build-environment #1` SUCCESS，本机双 SDK、工具版本及双架构原生编译探针均通过。模拟失效 x64 路径可回退到登记 SDK，错误架构会失败并留下报告；非法迁移不修改当前配置。SDK 身份、网络重试分类、历史源码重建、大小写分支映射、Web 缓存/调试同步、生成代码封存回归通过。收紧重试时还修复了 Git 显式 fetch 额外应用 remote.origin.fetch 引起的大小写分支引用冲突。此次为环境检查及回归验证，未重新打包或上传应用。证据见 [环境检查实测记录](jenkins-environment-verification.json)。
+
 ## 构建参数
 
 - `WEB_BRANCH`：目录中有兼容脚本的 Web 分支，可搜索。目录是预览，执行时重新解析实际 SHA。

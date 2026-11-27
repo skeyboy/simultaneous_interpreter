@@ -1,0 +1,177 @@
+{
+  "verifiedAt": "2026-11-27T02:01:37.475Z",
+  "jobUrl": "http://192.168.0.37:18080/job/validate-build-environment/1/",
+  "result": "SUCCESS",
+  "environment": {
+    "checkedAt": "2026-11-27T02:00:08.2410692Z",
+    "passed": true,
+    "node": "windows-local",
+    "schemaVersion": 1,
+    "checks": [
+      {
+        "passed": true,
+        "detail": "7.7.0",
+        "name": "PowerShell"
+      },
+      {
+        "passed": true,
+        "detail": "v24.22.1",
+        "name": "Node"
+      },
+      {
+        "passed": true,
+        "detail": "git version 2.56.0.windows.3",
+        "name": "Git"
+      },
+      {
+        "passed": true,
+        "detail": "SDK identity and executable probes passed",
+        "name": "Flutter/Dart SDK identities"
+      },
+      {
+        "passed": true,
+        "detail": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\r\nOpenJDK Runtime Environment Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS)\r\nOpenJDK 64-Bit Server VM Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS, mixed mode)",
+        "name": "Java"
+      },
+      {
+        "passed": true,
+        "detail": "11.19.1",
+        "name": "npm"
+      },
+      {
+        "passed": true,
+        "detail": "C:\\Program Files\\Inno Setup 7\\ISCC.exe",
+        "name": "Inno Setup"
+      },
+      {
+        "passed": true,
+        "detail": "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools",
+        "name": "Visual Studio, C++/Windows SDK and VC runtimes"
+      },
+      {
+        "passed": true,
+        "detail": "C:\\Users\\lee\\Documents\\developments\\nuget\\nuget.exe",
+        "name": "NuGet"
+      },
+      {
+        "passed": true,
+        "detail": {
+          "freeBytes": 61221801984
+        },
+        "name": "Workspace write access and free space"
+      }
+    ],
+    "retryable": false,
+    "role": "main"
+  },
+  "sdkSelection": {
+    "schemaVersion": 1,
+    "sdks": {
+      "arm64": {
+        "root": "C:\\Users\\lee\\Documents\\developments\\fvm\\versions\\stable",
+        "architecture": "arm64",
+        "flutterVersion": "3.47.8",
+        "dartVersion": "3.13.7",
+        "frameworkRevision": "737ba8f885dc774b53b442759999a312c9461e4e",
+        "engineRevision": "cf636b1dfb818dd6a3ff16e390e93b1a036969c8",
+        "dartSha256": "057259d453afb023865c9d255250177523393c7900ad73a894752099930d9785",
+        "configuredRoot": "C:\\Users\\lee\\Documents\\developments\\fvm\\versions\\stable",
+        "repaired": false
+      },
+      "x64": {
+        "root": "C:\\fl\\flutter",
+        "architecture": "x64",
+        "flutterVersion": "3.47.8",
+        "dartVersion": "3.13.7",
+        "frameworkRevision": "737ba8f885dc774b53b442759999a312c9461e4e",
+        "engineRevision": "cf636b1dfb818dd6a3ff16e390e93b1a036969c8",
+        "dartSha256": "dbc2da722f24a786daa23c053ef61f04e52d6675c43f572bf36f4289971e6d46",
+        "configuredRoot": "C:\\fl\\flutter",
+        "repaired": false
+      }
+    }
+  },
+  "missingPathRepair": {
+    "schemaVersion": 1,
+    "sdks": {
+      "arm64": {
+        "root": "C:\\Users\\lee\\Documents\\developments\\fvm\\versions\\stable",
+        "architecture": "arm64",
+        "flutterVersion": "3.47.8",
+        "dartVersion": "3.13.7",
+        "frameworkRevision": "737ba8f885dc774b53b442759999a312c9461e4e",
+        "engineRevision": "cf636b1dfb818dd6a3ff16e390e93b1a036969c8",
+        "dartSha256": "057259d453afb023865c9d255250177523393c7900ad73a894752099930d9785",
+        "configuredRoot": "C:\\Users\\lee\\Documents\\developments\\fvm\\versions\\stable",
+        "repaired": false
+      },
+      "x64": {
+        "root": "C:\\fl\\flutter",
+        "architecture": "x64",
+        "flutterVersion": "3.47.8",
+        "dartVersion": "3.13.7",
+        "frameworkRevision": "737ba8f885dc774b53b442759999a312c9461e4e",
+        "engineRevision": "cf636b1dfb818dd6a3ff16e390e93b1a036969c8",
+        "dartSha256": "dbc2da722f24a786daa23c053ef61f04e52d6675c43f572bf36f4289971e6d46",
+        "configuredRoot": "C:/missing-sdk-path",
+        "repaired": true
+      }
+    }
+  },
+  "wrongArchitecture": {
+    "checks": [
+      {
+        "passed": true,
+        "detail": "7.7.0",
+        "name": "PowerShell"
+      },
+      {
+        "passed": true,
+        "detail": "v24.22.1",
+        "name": "Node"
+      },
+      {
+        "passed": true,
+        "detail": "git version 2.56.0.windows.3",
+        "name": "Git"
+      },
+      {
+        "error": "SDK validation failed; see environment report. Register/migrate SDKs explicitly; do not retry builds unchanged.",
+        "passed": false,
+        "name": "Flutter/Dart SDK identities"
+      },
+      {
+        "passed": true,
+        "detail": "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools",
+        "name": "Visual Studio, C++/Windows SDK and VC runtimes"
+      },
+      {
+        "passed": true,
+        "detail": "C:\\Users\\lee\\Documents\\developments\\nuget\\nuget.exe",
+        "name": "NuGet"
+      },
+      {
+        "passed": true,
+        "detail": {
+          "freeBytes": 61231304704
+        },
+        "name": "Workspace write access and free space"
+      }
+    ],
+    "node": "windows-local",
+    "schemaVersion": 1,
+    "passed": false,
+    "checkedAt": "2026-11-27T01:57:52.2956624Z",
+    "role": "child",
+    "retryable": false
+  },
+  "migrationValidation": "Invalid root rejected; installation.json and sdk-registry.json hashes unchanged",
+  "regressions": [
+    "SDK missing path/registered fallback/identity tamper/version/architecture/process failure",
+    "Transient-only retries bounded to three attempts; authentication/compiler/assertion/certificate errors fail once",
+    "Jenkins records, historical replay and case-sensitive refs",
+    "Web cache integration and debug asset synchronization",
+    "Generated source seals and native cache identity"
+  ],
+  "scope": "Real Jenkins agent environment validation and targeted regressions; no application rebuild or upload"
+}
