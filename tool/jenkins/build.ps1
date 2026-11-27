@@ -17,6 +17,8 @@ function Use-Flutter([string]$Root) {
     $env:FLUTTER_ROOT = $Root
 }
 $originalPath = $env:PATH
+. (Join-Path $PSScriptRoot 'environment.ps1')
+if(Test-Path "$workspace/environment/sdks.json"){Import-SiSdkSelection "$workspace/environment/sdks.json"}
 if ($Phase -eq 'resolve') {
     Invoke-Checked { node "$ciRoot/tool/jenkins/record.cjs" $workspace $ciRoot }
     # The deployed, checksummed toolset is independent from the selected app ref.
@@ -79,6 +81,9 @@ try {
                 }
             }
             $record.status = $env:SI_BUILD_STATUS
+            if(Test-Path "$workspace/environment/report.json") {
+                $record|Add-Member -NotePropertyName environment -NotePropertyValue (Get-Content "$workspace/environment/report.json" -Raw|ConvertFrom-Json) -Force
+            }
             $oss = @{requested=($env:SI_UPLOAD_OSS -eq 'true');status='NOT_REQUESTED'}
             if ($oss.requested) {
                 $oss.status = 'NOT_ATTEMPTED'

@@ -133,6 +133,27 @@ refresh.definition = new CpsFlowDefinition('''node('windows-main') {
     }
 }''',true)
 refresh.save()
+def health = j.getItem('validate-build-environment') ?: j.createProject(WorkflowJob,'validate-build-environment')
+health.description='仅验证主节点和本机支持的双架构依赖、SDK 登记与已知路径修正；不分配版本、不构建、不上传。'
+health.definition = new CpsFlowDefinition('''node('windows-main') {
+  ws("C:/sj/environment-${env.BUILD_NUMBER}") {
+    deleteDir()
+    try {
+      timeout(time:5,unit:'MINUTES') {
+        withEnv(['TARGET_ARCH=universal']) {
+          stage('Validate build environment') {
+            bat '"%SI_PWSH%" -NoProfile -ExecutionPolicy Bypass -File "%SI_CI_ROOT%/tool/jenkins/check-environment.ps1"'
+          }
+        }
+      }
+    } finally {
+      archiveArtifacts artifacts:'environment/*.json,environment/**/*.log',allowEmptyArchive:true
+    }
+  }
+}''',true)
+health.addProperty(new DisableConcurrentBuildsJobProperty())
+health.addProperty(new BuildDiscarderProperty(new LogRotator(30,20,-1,-1)))
+health.save()
 j.save()
 marker.text='Configured by simultaneous_interpreter CI bootstrap'
 println('Simultaneous Interpreter jobs and agent configured.')

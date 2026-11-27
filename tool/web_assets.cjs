@@ -4,6 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const {spawnSync} = require('node:child_process');
+const {runWithNetworkRetry}=require('./network_retry.cjs');
 const root = path.resolve(__dirname, '..');
 const cache = require('./web_build_cache.cjs');
 const zip = require('./web_zip.cjs');
@@ -24,14 +25,10 @@ function run(command, args, options = {}) {
 }
 function git(cwd, args, options) { return run('git', ['-c', 'safe.directory=*', '-C', cwd, ...args], options); }
 function fetchWithRetry(source,args){
-  for(let attempt=1;attempt<=3;attempt++){
-    console.log(`Web Git fetch attempt ${attempt}/3`);
-    try{return git(source,args,{stdio:'inherit'});}catch(error){
-      if(attempt===3)throw error;
-      console.warn(`Web Git fetch failed; retrying without using cached Web resources (${attempt}/3).`);
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,attempt*1000);
-    }
-  }
+  const result=runWithNetworkRetry(()=>spawnSync('git',['-c','safe.directory=*','-C',source,...args],{encoding:'utf8',windowsHide:true,timeout:120000}));
+  if(result.status!==0)throw Error(result.stderr||result.error?.message||'Web Git fetch failed');
+  if(result.stderr)process.stderr.write(result.stderr);
+  return (result.stdout||'').trim();
 }
 function hash(data) { return crypto.createHash('sha256').update(data).digest('hex'); }
 function readJson(file) { return JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'')); }

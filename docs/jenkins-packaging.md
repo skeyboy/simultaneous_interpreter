@@ -62,7 +62,29 @@ node tool/jenkins/download-plugins.cjs C:/si-jenkins
 
 安装器在 `C:\si-jenkins\pipeline` 准备工具，再生成按 SHA-256 命名的不可变 `snapshots/<revision>`，每个构建固定使用当时分配的快照。更新工具后重新部署，运行 bootstrap.groovy 更新任务或重启 Controller。不会从任意 Web 分支载入流水线代码。选定应用提交后会覆盖 CI 工具和 Web 构建策略，因此构建来源包含应用 SHA 与独立的 pipelineRevision 两部分。成功构建在归档后清理自己的独立 `C:\sj\b<编号>` 工作区；中断任务会尝试清理本次记录的驱动进程树。
 
-## 参数与历史重建
+## 环境检查、SDK 登记和迁移
+
+主流水线首先执行 `Validate build environment`，先于源码解析、版本分配、Web 构建和测试。检查 PowerShell、Node/npm、Git、Java、Inno Setup、NuGet、SDK、Visual Studio、C++20/WinRT/Windows SDK 实际编译、各架构 VC 运行库和磁盘（至少 8 GiB）及写权限。主节点检查其标签对应的所选本机架构，子任务在同步原生缓存前再次检查实际执行节点。远端 agent 只检查本机目标 SDK，不需要持有其他架构 SDK 或 Controller 的安装路径。
+
+`config/build-environment.json` 固定 Flutter 3.47.8、Dart 3.13.7、框架/引擎提交及 Node/npm/Java 要求。每个构建节点可配置自己的 `SI_SDK_REGISTRY`，登记该机 SDK 的绝对路径、架构、版本、框架/引擎提交和 Dart EXE SHA-256。SDK 还会经过 PE 架构和真实 `dart --version` 探测。主节点及子任务环境报告、原生探针日志都会归档，构建记录保留 SDK 选择、路径修正和摘要。
+
+已配置路径失效时，只能回退到登记文件中同架构、同版本、同摘要的 SDK；在本次构建进程中修正变量并记录 `repaired=true`，不扫描磁盘、不替换 SDK、不下载未知版本。路径存在但版本/架构/摘要不符时直接失败。未配置登记文件的独立 agent 仍验证显式 SDK 的架构和固定版本，但不会自动修正失效路径；需要自动修正时应显式配置本机登记文件。
+
+迁移本机 SDK 时，先将 SDK 放在固定维护目录，待构建与队列空闲，使用统一入口：
+
+```powershell
+./tool/jenkins/configure-environment.ps1 -InstallRoot C:/si-jenkins `
+  -NativeFlutter C:/Users/lee/Documents/developments/fvm/versions/stable `
+  -X64Flutter C:/fl/flutter
+```
+
+该命令先验证 SDK，再同步 installation.json、sdk-registry.json 和 windows-local 节点变量；历史配置及版本摘要保存到 `C:/si-jenkins/environment-history/<UTC时间>`，同步失败会回滚。检查进行中不迁移或删除 SDK。升级版本还须同步修改项目版本策略并重新验证，不能只改环境变量或清理旧目录。首次 install.ps1 也会验证并登记传入 SDK。
+
+可手动运行 Jenkins 的 `validate-build-environment` 任务做独立巡检，不构建、不分配版本、不上传。也可在节点上运行 `tool/jenkins/check-environment.ps1 -CiRoot <已部署工具目录> -OutputDirectory <本地报告目录>`；使用本机 SI_* 配置。已知路径回退仅修正当前进程，巡检报告出现 repaired=true 后应使用统一迁移入口持久同步，避免后续持续依赖回退。
+
+Git 的 fetch/ls-remote/clone 仅对连接重置、DNS、超时、HTTP 408/429/5xx 等可识别的传输瞬断最多尝试三次，间隔 1/2 秒。认证、证书、远端分支不存在、本地引用冲突、SDK/编译和断言错误立即失败，不盲目重跑流水线。Web 构建失败不回退到旧资源。更新中断续传测试仍执行真实 HTTP、强制终止、Range 和完整性校验，启动与下载分别计时，保留退出码及 stdout/stderr 诊断。
+
+## 构建参数
 
 - `WEB_BRANCH`：目录中有兼容脚本的 Web 分支，可搜索。目录是预览，执行时重新解析实际 SHA。
 - `BUILD_MODE`：`release` 或 `debug`。

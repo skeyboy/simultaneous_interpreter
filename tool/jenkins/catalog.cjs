@@ -2,15 +2,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 const {listScripts} = require('../web_script_policy.cjs');
+const {runWithNetworkRetry}=require('../network_retry.cjs');
 function git(directory, args, input) {
-  const attempts=['fetch','ls-remote'].includes(args[0])?3:1;
-  for(let attempt=1;attempt<=attempts;attempt++) {
-    const network=process.env.SI_GIT_PROXY?['-c',`http.proxy=${process.env.SI_GIT_PROXY}`]:[];
-    const result = spawnSync('git', ['-c','http.version=HTTP/1.1',...network,'-C', directory, ...args], {encoding:'utf8', windowsHide:true,timeout:120000,input});
-    if(result.status===0)return result.stdout.trim();
-    if(attempt===attempts)throw Error(result.stderr || result.error?.message || 'Git failed');
-    console.warn(`Git ${args[0]} retry ${attempt}/${attempts}`);
-  }
+  const network=process.env.SI_GIT_PROXY?['-c',`http.proxy=${process.env.SI_GIT_PROXY}`]:[];
+  const result=runWithNetworkRetry(()=>spawnSync('git', ['-c','http.version=HTTP/1.1',...network,'-C', directory, ...args], {encoding:'utf8', windowsHide:true,timeout:120000,input}),{attempts:['fetch','ls-remote'].includes(args[0])?3:1});
+  if(result.status!==0)throw Error(result.stderr || result.error?.message || 'Git failed');
+  return result.stdout.trim();
 }
 function atomicJson(file, data) {
   fs.mkdirSync(path.dirname(file), {recursive:true});
@@ -36,7 +33,9 @@ function sync(repository, cacheDirectory, output, config) {
   // Map names to stable hashes; the user-visible name remains in the catalog.
   const crypto=require('node:crypto');
   const specs=remoteBranches.map(b=>`+${b.ref}:refs/si-catalog/${crypto.createHash('sha256').update(b.name).digest('hex')}`);
-  git(cacheDirectory,['fetch','--filter=blob:none','--no-tags','origin',...specs]);
+  // Do not additionally apply remote.origin.fetch: it can recreate WT/wt
+  // tracking refs on case-insensitive filesystems, even with explicit specs.
+  git(cacheDirectory,['fetch','--filter=blob:none','--no-tags','--refmap=','origin',...specs]);
   const branches = remoteBranches.flatMap(({name,commit})=>{
     try {
       const scripts = listScripts(config,JSON.parse(git(cacheDirectory,['show',`${commit}:package.json`])));

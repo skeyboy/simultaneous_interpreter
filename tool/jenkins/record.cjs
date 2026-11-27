@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {git,atomicJson} = require('./catalog.cjs');
 const {resolveScript} = require('../web_script_policy.cjs');
+const {runWithNetworkRetry}=require('../network_retry.cjs');
 function read(file) { return JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'')); }
 function validateWebRuntime(app) {
   const file=path.join(app,'apps/desktop/web-runtime.json');
@@ -22,13 +23,9 @@ function allocateVersion(app,version) {
 }
 function clone(args) {
   const {spawnSync}=require('node:child_process');
-  for(let attempt=1;attempt<=3;attempt++) {
-    const network=process.env.SI_GIT_PROXY?['-c',`http.proxy=${process.env.SI_GIT_PROXY}`]:[];
-    const result=spawnSync('git',['-c','http.version=HTTP/1.1',...network,...args],{encoding:'utf8',windowsHide:true,timeout:120000});
-    if(result.status===0)return;
-    if(attempt===3)throw Error(result.stderr||result.error?.message||'Git clone failed');
-    console.warn(`Git clone retry ${attempt}/3`);
-  }
+  const network=process.env.SI_GIT_PROXY?['-c',`http.proxy=${process.env.SI_GIT_PROXY}`]:[];
+  const result=runWithNetworkRetry(()=>spawnSync('git',['-c','http.version=HTTP/1.1',...network,...args],{encoding:'utf8',windowsHide:true,timeout:120000}));
+  if(result.status!==0)throw Error(result.stderr||result.error?.message||'Git clone failed');
 }
 function ensureSnapshot(reference,commit) {
   const {spawnSync}=require('node:child_process');
@@ -113,6 +110,8 @@ function resolve(workspace, ciRoot) {
     appBranch:previous?.appBranch||requested.appRef,appCommit,webBranch:requested.webBranch,webCommit,buildMode:requested.buildMode,npmScript,
     version,buildNumber,fullVersion:`${version}+${buildNumber}`,architecture:process.env.TARGET_ARCH||'arm64',startupMode:'bundled-assets',
     pipelineRevision:process.env.SI_PIPELINE_REVISION,webPackageFormat:'zip-v1',buildUrl:process.env.BUILD_URL};
+  const sdkReport=path.join(workspace,'environment/sdks.json');
+  if(fs.existsSync(sdkReport))record.sdkSelection=read(sdkReport);
   if(!['x64','arm64','universal'].includes(record.architecture)) throw Error('Invalid architecture');
   atomicJson(path.join(workspace,'build-record.json'),record);
   atomicJson(path.join(process.env.SI_RECORDS,`${record.buildId}.json`),record);

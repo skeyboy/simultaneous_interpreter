@@ -8,6 +8,7 @@ if($Phase -eq 'prepare'){
     if(-not (Test-Path "$workspace/input/build-record.json")){Expand-Archive -LiteralPath "$workspace/ci-input.zip" -DestinationPath "$workspace/input"}
     $record=Get-Content "$workspace/input/build-record.json" -Raw|ConvertFrom-Json
     if($record.buildId -ne $env:PARENT_BUILD -or $record.pipelineRevision -ne $env:INPUT_REVISION -or $record.startupMode -ne 'bundled-assets'){throw 'Parent input provenance mismatch.'}
+    & "$workspace/input/ci/tool/jenkins/check-environment.ps1" -Role child -Architectures @($Architecture) -OutputDirectory "$workspace/input/environment" -CiRoot "$workspace/input/ci"
     $record.architecture=$Architecture
     $record|ConvertTo-Json -Depth 12|Set-Content "$workspace/input/build-record.json" -Encoding utf8
     $sdk=if($Architecture -eq $env:SI_NATIVE_ARCH){$env:SI_NATIVE_FLUTTER}else{$env:SI_X64_FLUTTER}
@@ -24,6 +25,8 @@ if($Phase -eq 'prepare'){
     return
 }
 $inputRoot="$workspace/input"
+. "$inputRoot/ci/tool/jenkins/environment.ps1"
+if(Test-Path "$inputRoot/environment/sdks.json"){Import-SiSdkSelection "$inputRoot/environment/sdks.json"}
 $nativeRoot=(Get-Content "$inputRoot/native-root.txt" -Raw).Trim()
 $env:WORKSPACE=$nativeRoot
 $env:SI_OUTPUT_ROOT=$inputRoot

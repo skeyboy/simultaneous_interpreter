@@ -39,6 +39,13 @@ $nativeArch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x
 if(-not $MsvcParallelism){$MsvcParallelism=if($Executors -gt 1){1}else{2}}
 $architectures = @($nativeArch)
 if ($nativeArch -eq 'arm64' -and $X64Flutter) { $architectures = @('universal','arm64','x64') }
+$sdkRoots=@{};$sdkRoots[$nativeArch]=$NativeFlutter
+if($nativeArch -eq 'arm64' -and $X64Flutter){$sdkRoots.x64=$X64Flutter}
+$sdkRoots|ConvertTo-Json|Set-Content "$InstallRoot/sdk-registration.json" -Encoding utf8
+try {
+    & node "$root/tool/jenkins/sdk.cjs" register "$root/config/build-environment.json" "$InstallRoot/sdk-registration.json" "$InstallRoot/sdk-registry.json"
+    if($LASTEXITCODE -ne 0){throw 'SDK registration failed; installation stopped.'}
+} finally {Remove-Item "$InstallRoot/sdk-registration.json" -ErrorAction SilentlyContinue}
 Copy-Item "$root/Jenkinsfile" "$InstallRoot/pipeline/Jenkinsfile" -Force
 Copy-Item "$root/tool" "$InstallRoot/pipeline" -Recurse -Force
 Copy-Item "$root/config" "$InstallRoot/pipeline" -Recurse -Force
@@ -57,6 +64,7 @@ $environment = @{
     SI_RECORDS="$InstallRoot/records";SI_CACHE="$InstallRoot/cache";SI_APP_REPOSITORY='https://github.com/skeyboy/simultaneous_interpreter.git'
     SI_WEB_REPOSITORY='https://github.com/ttsszzyy/conference-translation-control.git';SI_CATALOG="$InstallRoot/catalog.json";SI_CATALOG_GIT="$InstallRoot/catalog.git"
     SI_PWSH=$PowerShellPath
+    SI_SDK_REGISTRY="$InstallRoot/sdk-registry.json"
     SI_PUBLIC_BASE_URL=$PublicBaseUrl;SI_CONTROLLER_URL="http://localhost:$Port/"
     SI_APP_REFERENCE="$InstallRoot/app-reference.git"
     SI_NOTIFY_FAILURES=$NotifyFailures.IsPresent.ToString().ToLowerInvariant()

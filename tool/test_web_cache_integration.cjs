@@ -23,7 +23,7 @@ try{
   const host=path.join(fixture,'host'),source=path.join(fixture,'web'),cache=path.join(fixture,'cache');
   const npm=process.platform==='win32'?'npm.cmd':'npm';
   const npmVersion=run(npm,['--version'],fixture);
-  for(const file of ['web_assets.cjs','web_zip.cjs','web_build_cache.cjs','web_script_policy.cjs'])write(path.join(host,'tool',file),fs.readFileSync(path.join(__dirname,file)));
+  for(const file of ['web_assets.cjs','web_zip.cjs','web_build_cache.cjs','web_script_policy.cjs','network_retry.cjs'])write(path.join(host,'tool',file),fs.readFileSync(path.join(__dirname,file)));
   write(path.join(host,'config/web-build.json'),JSON.stringify({nodeMajor:Number(process.versions.node.split('.')[0]),npmMajor:Number(npmVersion.split('.')[0]),rules:[],npmScripts:{build:{viteMode:'production'},'build:test':{viteMode:'development'},'build:hash':{viteMode:'production',routerType:'hash'}}}));
   write(path.join(host,'build-source-context.json'),JSON.stringify({appBranch:'main',appCommit:'a'.repeat(40),webRepository:source}));
   write(path.join(source,'package.json'),JSON.stringify({name:'cache-fixture',version:'1.0.0',scripts:{build:'vite build --mode production','build:test':'vite build --mode development','build:hash':'VITE_ROUTER_TYPE=hash vite build --mode production && node scripts/zip-dist.js'},dependencies:{vite:'file:vendor/vite'}}));

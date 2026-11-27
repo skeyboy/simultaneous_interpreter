@@ -28,6 +28,7 @@ Expand-Archive -LiteralPath './ci-input.zip' -DestinationPath './input'
         complete=true
       }
     } finally {
+      archiveArtifacts artifacts:'input/environment/*.json,input/environment/**/*.log',allowEmptyArchive:true
       if(fileExists('input/native-root.txt')) {
         def cleanupScript="${pwd()}\\input\\ci\\tool\\jenkins\\stop-build.ps1"
         withEnv(["WORKSPACE=${readFile('input/native-root.txt').trim()}"]) { bat "\"%SI_PWSH%\" -NoProfile -ExecutionPolicy Bypass -File \"${cleanupScript}\"" }

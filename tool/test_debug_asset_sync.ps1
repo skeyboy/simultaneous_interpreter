@@ -8,7 +8,7 @@ function global:flutter { $global:LASTEXITCODE = 0 }
 function global:nuget { $global:LASTEXITCODE = 0 }
 try {
     New-Item -ItemType Directory -Force -Path "$source/tool", "$source/apps/desktop", "$source/apps/desktop/assets/web/debug", "$destination/apps/desktop/assets/web/debug/static" | Out-Null
-    foreach ($name in @('prepare_windows_debug.ps1','build_web.ps1','web_assets.cjs','web_zip.cjs','web_build_cache.cjs','web_script_policy.cjs')) {
+    foreach ($name in @('prepare_windows_debug.ps1','build_web.ps1','web_assets.cjs','web_zip.cjs','web_build_cache.cjs','web_script_policy.cjs','network_retry.cjs')) {
         Copy-Item -LiteralPath "$root/tool/$name" -Destination "$source/tool/$name"
     }
     [IO.File]::WriteAllText("$source/apps/desktop/pubspec.yaml", "name: fixture`n")

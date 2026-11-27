@@ -14,8 +14,15 @@ try {
     node('windows-main') {
       mainNode = env.NODE_NAME
       ws(mainWorkspace) {
-        stage('Resolve pinned sources') {
+        stage('Validate build environment') {
           deleteDir()
+          try {
+            bat '"%SI_PWSH%" -NoProfile -ExecutionPolicy Bypass -File "%SI_CI_ROOT%/tool/jenkins/check-environment.ps1"'
+          } finally {
+            archiveArtifacts artifacts:'environment/*.json,environment/**/*.log',allowEmptyArchive:true
+          }
+        }
+        stage('Resolve pinned sources') {
           bat "${driver} -Phase resolve"
           def record = readJSON file:'build-record.json', returnPojo:true
           revision = record.pipelineRevision
@@ -96,7 +103,7 @@ try {
         withEnv(["SI_BUILD_STATUS=${status}","SI_UPLOAD_OSS=${params.UPLOAD_OSS == true}"]) {
           if(fileExists('build-record.json')) {
             bat "${driver} -Phase finalize"
-            archiveArtifacts artifacts:'build-record.json,app/build/package-preflight/**,artifacts/*.log',allowEmptyArchive:true
+            archiveArtifacts artifacts:'build-record.json,app/build/package-preflight/**,artifacts/*.log,environment/*.json,environment/**/*.log',allowEmptyArchive:true
           }
           if(status=='SUCCESS' || env.SI_NOTIFY_FAILURES=='true') {
             catchError(buildResult:'UNSTABLE',stageResult:'FAILURE') {

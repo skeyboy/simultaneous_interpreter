@@ -32,6 +32,7 @@ Future<void> main() async {
     ('node', ['tool/test_web_assets.cjs'], root),
     ('node', ['tool/test_web_script_policy.cjs'], root),
     ('node', ['tool/test_jenkins_records.cjs'], root),
+    ('node', ['--test', 'tool/test_environment.cjs'], root),
     ('node', ['tool/test_generated_sources.cjs'], root),
     ('node', ['tool/test_web_build_cache.cjs'], root),
     ('node', ['tool/test_web_cache_integration.cjs'], root),
