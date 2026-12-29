@@ -182,7 +182,8 @@ function Invoke-PackageInstallerProbe([string]$Compiler, [string]$Stage) {
     $null = [IO.Directory]::CreateDirectory((Split-Path $source -Parent))
     [IO.File]::WriteAllText($source, 'preflight')
     $script = Join-Path $Stage 'installer-probe.iss'
-    $contents = "[Setup]`nAppName=Packaging preflight`nAppVersion=1`nDefaultDirName={tmp}\si-preflight`nUninstallable=no`nOutputDir=$Stage`nOutputBaseFilename=installer-probe`nCompression=none`nMergeDuplicateFiles=yes`n[Files]`nSource: `"$source`"; DestDir: `"{app}`"`n"
+    $messages = Join-Path $PSScriptRoot 'languages/ChineseSimplified.isl'
+    $contents = "[Setup]`nAppName=Packaging preflight`nAppVersion=1`nDefaultDirName={tmp}\si-preflight`nUninstallable=no`nOutputDir=$Stage`nOutputBaseFilename=installer-probe`nCompression=none`nMergeDuplicateFiles=yes`n[Languages]`nName: `"chinesesimplified`"; MessagesFile: `"$messages`"`n[Files]`nSource: `"$source`"; DestDir: `"{app}`"`n"
     [IO.File]::WriteAllText($script, $contents, [Text.UTF8Encoding]::new($true))
     Invoke-PackageInstaller -Compiler $Compiler -Arguments @('/Qp', $script) -LogPath (Join-Path $Stage 'installer-probe.log')
 }
