@@ -200,3 +200,20 @@ Windows 页面支持 F5 / Ctrl+R 普通刷新，加载失败时也可重试。�
 ## 发布版本与自动 build
 
 打包默认自动递增本地 build；-ReleaseVersion v2.3.8 设置发布版本，Flutter exe、安装器和包名保持一致。CI 发布版本由 GitHub Release 标签设置，双架构及统一安装器共享流水线 build；workflow_dispatch 可填写 release_version。详见 [版本管理](docs/windows.md)。
+
+### 将已验证的 Windows 包发布到 GitHub Release
+
+使用 GitHub CLI 登录后，在本仓库执行下面的命令。将示例分支替换为包含发布脚本的分支，将 `52512711974` 换成成功的 Windows validation 运行 ID（Actions 地址最后的数字）。
+
+```sh
+gh workflow run windows.yml --ref fix/windows-2.3.9-inno-zh -f publish_run=52512711974
+```
+
+填写 `publish_run` 时仅执行发布任务，直接在 GitHub 读取原运行的产物。留空时保持原构建流程。发布任务仅使用 GitHub 自带的令牌，无需配置 OSS。也可以使用 Python 3.9+ 和已登录的 gh 在本地执行，首次运行去掉 `--publish` 可以预检。
+
+```sh
+python3 tool/publish_windows_release.py --run 52512711974 --cache build/release-cache
+python3 tool/publish_windows_release.py --run 52512711974 --cache build/release-cache --publish
+```
+
+工具检查运行状态、三个 Actions 压缩包的 SHA-256、版本、前端提交及资源摘要、五个发布文件的 SHA-256。标签取自安装包版本（例如 `2.3.9+42` 对应 `v2.3.9`），指向原运行的宿主提交。发布内容限于三个安装器、两个便携包和 `SHA256SUMS.txt`。检查 GitHub 草稿中的文件摘要后才发布。重复执行会跳过相同文件，标签冲突、文件冲突或无关草稿会中止。公开仓库的正式 Release 可被公开下载。可用 `gh release download v2.3.9 -p '*universal*setup.exe'` 取回通用安装器。

@@ -7,6 +7,11 @@ on:
     types: [published]
   workflow_dispatch:
     inputs:
+      publish_run:
+        description: 'Publish Windows packages from this successful run ID instead of building'
+        required: false
+        default: ''
+        type: string
       release_version:
         description: 'Release version, e.g. 1.2.3 or v1.2.3 (empty uses pubspec)'
         required: false
@@ -33,7 +38,25 @@ on:
         default: ''
         type: string
 jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_run != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test release CLI
+        run: python3 -B tool/test_publish_windows_release.py
+      - name: Publish verified Windows packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.publish_run }}
+        run: python3 tool/publish_windows_release.py --run "$RUN_ID" --publish
   web:
+    if: ${{ !inputs.publish_run }}
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -95,6 +118,7 @@ jobs:
           path: build/package-preflight/
           if-no-files-found: ignore
   version:
+    if: ${{ !inputs.publish_run }}
     runs-on: windows-2022
     outputs:
       version: ${{ steps.version.outputs.version }}
