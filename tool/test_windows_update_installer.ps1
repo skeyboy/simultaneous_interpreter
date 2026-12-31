@@ -11,23 +11,26 @@ $template = [IO.File]::ReadAllText("$PSScriptRoot/windows/installer.iss")
 $template = $template.Replace('B5B871AF-9EBF-4D87-8C3B-59DCBBD36BC0', $id)
 $template = $template.Replace('Simultaneous Interpreter', "Test-$id").Replace('译员同传', "Test-$id").Replace('譯員同傳', "Test-$id")
 $template = $template.Replace('if not HasWebView2 then begin', 'if False then begin')
-[IO.File]::WriteAllText("$stage/installer.iss", $template, [Text.UTF8Encoding]::new($true))
-[IO.File]::WriteAllText("$stage/MicrosoftEdgeWebview2Setup.exe", 'unused')
-$prod = "$stage/prod"
-$dev = "$stage/dev"
+[IO.File]::WriteAllText("$stage\installer.iss", $template, [Text.UTF8Encoding]::new($true))
+[IO.File]::WriteAllText("$stage\MicrosoftEdgeWebview2Setup.exe", 'unused')
+$prod = "$stage\prod"
+$dev = "$stage\dev"
 function New-TestInstaller([string]$Version, [int]$Build, [string]$Mode) {
     $name = "$Mode-$Version-$Build"
     $source = "[assembly:System.Reflection.AssemblyFileVersion(`"$Version.$Build`")] class Fixture {static void Main(){}}"
-    [IO.File]::WriteAllText("$stage/test.cs", $source)
-    & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe "/out:$payload/simultaneous_interpreter.exe" "$stage/test.cs"
+    [IO.File]::WriteAllText("$stage\test.cs", $source)
+    Push-Location $stage
+    try {
+        & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe '/out:payload\simultaneous_interpreter.exe' test.cs | Out-Host
+    } finally { Pop-Location }
     if ($LASTEXITCODE) { throw 'Failed to compile version fixture.' }
-    [IO.File]::WriteAllText("$payload/update-environment.txt", $Mode)
+    [IO.File]::WriteAllText("$payload\update-environment.txt", $Mode)
     & $compiler /Q "/DAppVersion=$Version" "/DBuildNumber=$Build" "/DUpdateEnvironment=$Mode" '/DTargetArchitecture=universal' `
         "/DX64SourceDir=$payload" "/DArm64SourceDir=$payload" "/DOutputDir=$stage" "/DPackageName=$name" `
-        "/DAppIconSource=$PSScriptRoot/../apps/desktop/windows/runner/resources/app_icon.ico" `
-        "/DWebViewBootstrapper=$stage/MicrosoftEdgeWebview2Setup.exe" "$stage/installer.iss" | Out-Host
+        "/DAppIconSource=$PSScriptRoot\..\apps\desktop\windows\runner\resources\app_icon.ico" `
+        "/DWebViewBootstrapper=$stage\MicrosoftEdgeWebview2Setup.exe" "$stage\installer.iss" | Out-Host
     if ($LASTEXITCODE) { throw "Inno compilation failed for $name." }
-    $exe = "$stage/$name-setup.exe"
+    $exe = "$stage\$name-setup.exe"
     $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
     if ($info.ProductName -cne "Test-$id [$Mode]") { throw "Wrong installer product: $($info.ProductName)" }
     return $exe
@@ -51,7 +54,7 @@ try {
     Invoke-TestInstaller $low $prod
     Invoke-TestInstaller $high $prod
     Invoke-TestInstaller $high $prod
-    Invoke-TestInstaller $low "$stage/alternate" $true
+    Invoke-TestInstaller $low "$stage\alternate" $true
     Invoke-TestInstaller $earlier $prod $true
     Invoke-TestInstaller $development $prod $true
     Invoke-TestInstaller $development $dev
@@ -61,7 +64,7 @@ try {
         if ($actual.FileVersion -ne $entry[1]) { throw "Wrong installed version $($actual.FileVersion)" }
     }
 } finally {
-    foreach ($directory in @($prod, $dev, "$stage/alternate")) {
+    foreach ($directory in @($prod, $dev, "$stage\alternate")) {
         if (Test-Path "$directory/unins000.exe") {
             Start-Process "$directory/unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
         }
