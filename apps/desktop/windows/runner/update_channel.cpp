@@ -82,7 +82,10 @@ std::string CheckInstaller(const std::wstring& path) {
   swprintf_s(query, L"\\StringFileInfo\\%04x%04x\\ProductName", translation[0], translation[1]);
   if (!::VerQueryValueW(bytes.data(), query, &value, &length) || !length)
     return "INCOMPATIBLE_PACKAGE";
-  const std::wstring product(static_cast<const wchar_t*>(value), length - 1);
+  // Inno reserves a fixed-width string resource padded with spaces.
+  std::wstring product(static_cast<const wchar_t*>(value), length);
+  while (!product.empty() && (product.back() == L'\0' || product.back() == L' '))
+    product.pop_back();
   const auto environment = UpdateEnvironment(app_update::ExecutablePath());
   std::wstring expected = L"Simultaneous Interpreter";
 #ifndef NDEBUG

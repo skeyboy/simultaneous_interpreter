@@ -32,7 +32,7 @@ function New-TestInstaller([string]$Version, [int]$Build, [string]$Mode) {
     if ($LASTEXITCODE) { throw "Inno compilation failed for $name." }
     $exe = "$stage\$name-setup.exe"
     $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
-    if ($info.ProductName -cne "Test-$id [$Mode]") { throw "Wrong installer product: $($info.ProductName)" }
+    if ($info.ProductName.TrimEnd() -cne "Test-$id [$Mode]") { throw "Wrong installer product: $($info.ProductName)" }
     return $exe
 }
 function Invoke-TestInstaller($Exe, $Directory, [bool]$Blocked = $false) {
