@@ -22,6 +22,7 @@ class Fixture {
   late UpdateTrust trust;
   late AppUpdateService service;
   final platform = FakePlatform();
+  String etag = '"immutable"';
   bool forbidden = false;
   String rangeMode = 'full';
   String fileName = 'setup.exe';
@@ -31,6 +32,7 @@ class Fixture {
     directory = await Directory.systemTemp.createTemp('app-update-test-');
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
+      request.response.headers.set(HttpHeaders.etagHeader, etag);
       if (request.method == 'HEAD') {
         request.response.contentLength = bytes.length;
         await request.response.close();
@@ -40,7 +42,6 @@ class Fixture {
       if (forbidden) {
         request.response.statusCode = 403;
       } else {
-        request.response.headers.set(HttpHeaders.etagHeader, '"immutable"');
         final range = request.headers.value(HttpHeaders.rangeHeader);
         if (range == null && holdDownload != null) {
           try {
@@ -894,6 +895,103 @@ void main() {
     expect(f.service.snapshot!['key'], '2.3.3');
   });
 
+  test(
+    'same version and URL with different SHA-256 replaces the cached package',
+    () async {
+      await useUrlMode();
+      final request = {'url': f.url, 'key': '2.3.10'};
+      final hash = sha256.convert(f.bytes).toString();
+      await f.service.call({
+        ...request,
+        'sha256': hash.toUpperCase(),
+      }, canControl: true);
+      final original = await f.state('readyToInstall');
+      expect(original['sha256'], hash);
+      await f.service.close();
+      f.service = f.createService();
+      await f.service.start();
+      await f.service.call({...request, 'sha256': '0' * 64}, canControl: true);
+      final failed = await f.state('failed');
+      expect(failed['taskId'], isNot(original['taskId']));
+      expect(failed['error'], containsPair('code', 'PACKAGE_HASH_MISMATCH'));
+      expect(f.platform.handoffs, 0);
+      expect(f.ranges.length, 2);
+    },
+  );
+
+  test(
+    'same URL and size with new ETag cannot reuse a cached installer',
+    () async {
+      await useUrlMode();
+      final request = {'url': f.url, 'key': '2.3.10'};
+      await f.service.call(request, canControl: true);
+      final original = await f.state('readyToInstall');
+      f.etag = '"replaced"';
+      f.bytes[3]++;
+      await f.service.call(request, canControl: true);
+      final next = await f.state('readyToInstall');
+      expect(next['taskId'], isNot(original['taskId']));
+      expect(next['sha256'], isNot(original['sha256']));
+    },
+  );
+
+  test(
+    'lower versions, invalid digests and conflicting manifests never download',
+    () async {
+      await expectLater(
+        f.service.call({
+          'key': '1.1.0',
+          'url': f.url,
+          'signedManifest': await f.manifest(),
+          'sha256': 'f' * 64,
+        }, canControl: true),
+        throwsA(fault('PACKAGE_HASH_MISMATCH')),
+      );
+      await useUrlMode();
+      f.platform.info['version'] = '2.3.10';
+      await expectLater(
+        f.service.call({'key': '2.3.9', 'url': f.url}, canControl: true),
+        throwsA(fault('DOWNGRADE_REJECTED')),
+      );
+      await expectLater(
+        f.service.call({
+          'key': '2.3.11',
+          'url': f.url,
+          'sha256': 'bad',
+        }, canControl: true),
+        throwsA(fault('INVALID_REQUEST')),
+      );
+      expect(f.ranges, isEmpty);
+    },
+  );
+
+  test(
+    'manual downgrade allows the same target and operation ID again',
+    () async {
+      await useUrlMode();
+      f.platform.busy = false;
+      final request = {'url': f.url, 'key': '2.3.11', 'operationId': 'repeat'};
+      await f.service.call(request, canControl: true);
+      final original = await f.state('installerLaunched');
+      await f.service.close();
+      f.platform.outcome = {'state': 'completed'};
+      f.platform.info['version'] = '2.3.11';
+      f.service = f.createService();
+      await f.service.start();
+      expect(f.service.snapshot!['state'], 'installed');
+      await f.service.call(request, canControl: true);
+      await f.service.close();
+      f.platform.info['version'] = '2.3.10';
+      f.platform.busy = true;
+      f.service = f.createService();
+      await f.service.start();
+      await f.service.call(request, canControl: true);
+      final next = await f.state('readyToInstall');
+      expect(next['taskId'], isNot(original['taskId']));
+      expect(f.ranges.length, 2);
+    },
+  );
+
   test('successful install removes payloads, preserves diagnostics and deduplicates the same Web request', () async {
     await useUrlMode();
     f.platform.busy = false;
@@ -909,10 +1007,12 @@ void main() {
     await File('${directory.path}/install.log').writeAsString('success');
     await File('${directory.path}/result.json')
         .writeAsString('{"state":"completed","code":"OK"}');
+    f.platform.info['version'] = '2.3.7';
+    f.platform.info['buildNumber'] = 47;
     f.platform.outcome = {'state': 'completed', 'code': 'OK'};
     f.service = f.createService();
     await f.service.start();
-    expect(f.service.snapshot!['state'], 'installationCompleted');
+    expect(f.service.snapshot!['state'], 'installed');
     for (final name in ['setup.exe', 'setup.exe.part', 'update_helper.exe']) {
       expect(await File('${directory.path}/$name').exists(), false);
     }

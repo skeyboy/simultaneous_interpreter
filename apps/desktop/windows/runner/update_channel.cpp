@@ -1,6 +1,8 @@
 #include "flutter_window.h"
 #include "update_security.h"
 #include <filesystem>
+#include <fstream>
+#include <utility>
 #include <algorithm>
 #include <flutter/standard_method_codec.h>
 #include <flutter/method_result_functions.h>
@@ -35,17 +37,61 @@ std::wstring Signers(const EncodableMap& data) {
   }
   return pins;
 }
+std::string UpdateEnvironment(const std::wstring& executable) {
+  std::ifstream marker(std::filesystem::path(executable).parent_path() / "update-environment.txt");
+  std::string environment;
+  if (std::getline(marker, environment) && !environment.empty() && environment.size() <= 60 &&
+      environment.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-_") == std::string::npos)
+    return environment;
+  return "local";
+}
 bool IsInstalled(const std::wstring& executable) {
 #ifndef NDEBUG
-  constexpr auto id = L"{50F8771A-88BB-4DCD-957F-7BDA23FB7214}_is1";
+  constexpr auto id = L"{50F8771A-88BB-4DCD-957F-7BDA23FB7214}";
 #else
-  constexpr auto id = L"{B5B871AF-9EBF-4D87-8C3B-59DCBBD36BC0}_is1";
+  constexpr auto id = L"{B5B871AF-9EBF-4D87-8C3B-59DCBBD36BC0}";
 #endif
-  const auto key = std::wstring(L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\") + id;
+  const auto environment = UpdateEnvironment(executable);
+  const auto suffix = environment == "production" ? L"" : L"-" + Wide(environment);
+  const auto key = std::wstring(L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\") + id + suffix + L"_is1";
   wchar_t location[32768]{}; DWORD size = sizeof(location);
   if (::RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"InstallLocation", RRF_RT_REG_SZ, nullptr, location, &size) != ERROR_SUCCESS) return false;
   std::error_code error;
   return std::filesystem::equivalent(location, app_update::InstallRoot(executable), error) && !error;
+}
+// Inno embeds the environment in ProductName and the four numeric components
+// in FileVersion. Check the actual EXE before the helper can close this app.
+std::string CheckInstaller(const std::wstring& path) {
+  DWORD unused = 0;
+  const DWORD size = ::GetFileVersionInfoSizeW(path.c_str(), &unused);
+  std::vector<BYTE> bytes(size);
+  void* value = nullptr;
+  UINT length = 0;
+  if (!size || !::GetFileVersionInfoW(path.c_str(), 0, size, bytes.data()) ||
+      !::VerQueryValueW(bytes.data(), L"\\", &value, &length) || length < sizeof(VS_FIXEDFILEINFO))
+    return "INCOMPATIBLE_PACKAGE";
+  const auto* info = static_cast<const VS_FIXEDFILEINFO*>(value);
+  if (std::make_pair(info->dwFileVersionMS, info->dwFileVersionLS) <
+      std::make_pair<DWORD, DWORD>(MAKELONG(FLUTTER_VERSION_MINOR, FLUTTER_VERSION_MAJOR),
+                     MAKELONG(FLUTTER_VERSION_BUILD, FLUTTER_VERSION_PATCH)))
+    return "DOWNGRADE_REJECTED";
+  if (!::VerQueryValueW(bytes.data(), L"\\VarFileInfo\\Translation", &value, &length) ||
+      length < 2 * sizeof(WORD)) return "INCOMPATIBLE_PACKAGE";
+  const auto* translation = static_cast<const WORD*>(value);
+  wchar_t query[80]{};
+  swprintf_s(query, L"\\StringFileInfo\\%04x%04x\\ProductName", translation[0], translation[1]);
+  if (!::VerQueryValueW(bytes.data(), query, &value, &length) || !length)
+    return "INCOMPATIBLE_PACKAGE";
+  const std::wstring product(static_cast<const wchar_t*>(value), length - 1);
+  const auto environment = UpdateEnvironment(app_update::ExecutablePath());
+  std::wstring expected = L"Simultaneous Interpreter";
+#ifndef NDEBUG
+  if (environment == "local") return {};  // Unpackaged developer smoke test.
+  expected += L" Debug";
+#endif
+  if (product != expected + L" [" + Wide(environment) + L"]")
+    return "INCOMPATIBLE_PACKAGE";
+  return {};
 }
 bool Handoff(const EncodableMap& data, PendingUpdateHandoff& pending, std::string& failure) {
   auto fail = [&failure](const char* stage, DWORD error) {
@@ -165,6 +211,7 @@ void FlutterWindow::ConfigureUpdateChannel() {
         {EncodableValue("osArch"), EncodableValue(os_arch)},
         {EncodableValue("processArch"), EncodableValue(process_arch)},
         {EncodableValue("osBuild"), EncodableValue(static_cast<int32_t>(version.dwBuildNumber))},
+        {EncodableValue("updateEnvironment"), EncodableValue(UpdateEnvironment(executable))},
         {EncodableValue("appMode"), EncodableValue(mode)},
         {EncodableValue("installationMode"), EncodableValue(installed ? "installed" : "portable")},
         {EncodableValue("packageLayout"), EncodableValue(layout)},
@@ -217,6 +264,11 @@ void FlutterWindow::ConfigureUpdateChannel() {
       else result->Error("HELPER_WAIT_FAILED", "Cannot inspect helper readiness (Win32 " + std::to_string(::GetLastError()) + ")");
       return;
     }
+    if (method == "warnUpdate" && call.arguments()) {
+      if (const auto* message = std::get_if<std::string>(call.arguments()))
+        ::MessageBoxW(GetHandle(), Wide(*message).c_str(), L"Update", MB_OK | MB_ICONWARNING);
+      result->Success(); return;
+    }
     if (method == "warnPackage") {
       ::MessageBoxW(GetHandle(), L"\u4e0b\u8f7d\u5b8c\u6210\uff0c\u4f46\u6587\u4ef6\u4e0d\u662f\u53d7\u652f\u6301\u7684 Windows EXE \u5b89\u88c5\u5305\u3002\u8bf7\u68c0\u67e5\u66f4\u65b0\u5730\u5740\u540e\u91cd\u8bd5\u3002", L"\u66f4\u65b0\u63d0\u793a", MB_OK | MB_ICONWARNING);
       result->Success(); return;
@@ -247,6 +299,11 @@ void FlutterWindow::ConfigureUpdateChannel() {
     }
     if (method == "handoff") {
       if (update_handoff_ || pending_update_handoff_) { result->Error("INSTALLER_BUSY", "An update handoff is already in progress"); return; }
+      const auto rejection = CheckInstaller(Field(*data, "path"));
+      if (!rejection.empty()) {
+        result->Error(rejection, "Installer version or environment does not match the running application");
+        return;
+      }
       auto pending = std::make_unique<PendingUpdateHandoff>();
       std::string failure;
       if (Handoff(*data, *pending, failure)) {

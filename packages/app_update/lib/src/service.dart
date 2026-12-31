@@ -27,6 +27,7 @@ class AppUpdateService {
   Uri? _url;
   String? _etag;
   int _highestSequence = 0;
+  String? _lastSignedIdentity;
   Future<void> _commands = Future.value();
   Future<void>? _worker;
   UpdateDownload? _download;
@@ -63,6 +64,39 @@ class AppUpdateService {
   UpdateJson? get snapshot =>
       _task == null ? null : updateObject(jsonDecode(jsonEncode(_task)));
 
+  String get _runningBuild =>
+      "${platform.info['version']}+${platform.info['buildNumber']}";
+
+  bool _matchesRunningVersion(UpdateManifest release) =>
+      normalizeUpdateVersion(platform.info['version'] as String) ==
+          release.version &&
+      (release.unsigned ||
+          platform.info['buildNumber'] == release.data['buildNumber']);
+
+  void _checkVersion(String version, [int? build]) {
+    if (!RegExp(r'^\d+(\.\d+){2}$').hasMatch(version)) {
+      throw const UpdateFault('INVALID_REQUEST', 'Invalid Windows version');
+    }
+    final target = version.split('.').map(int.tryParse).toList();
+    if (target.any((n) => n == null || n < 0 || n > 65535)) {
+      throw const UpdateFault('INVALID_REQUEST', 'Invalid Windows version');
+    }
+    final current = normalizeUpdateVersion(platform.info['version'] as String)
+        .split('.')
+        .map(int.parse)
+        .toList();
+    if (build != null) {
+      target.add(build);
+      current.add(platform.info['buildNumber'] as int);
+    }
+    for (var i = 0; i < current.length; i++) {
+      if (target[i]! > current[i]) return;
+      if (target[i]! < current[i]) {
+        throw const UpdateFault('DOWNGRADE_REJECTED', '目标版本低于当前版本，请先卸载原版本再降级。');
+      }
+    }
+  }
+
   Future<void> start() async {
     _highestSequence =
         platform.info['releaseSequence'] as int? ??
@@ -75,6 +109,10 @@ class AppUpdateService {
       _highestSequence,
       saved['highestSequence'] as int? ?? 0,
     );
+    if (saved['highestSequence'] == _highestSequence &&
+        saved['lastSignedIdentity'] is String) {
+      _lastSignedIdentity = saved['lastSignedIdentity'] as String;
+    }
     if (saved['task'] == null) return;
     _task = updateObject(saved['task']);
     final id = updateString(_task!, 'taskId', max: 80);
@@ -104,6 +142,21 @@ class AppUpdateService {
       }
       final state = _task!['state'];
       final completedOutcome = await platform.installationResult(_directory);
+      // Results and operation IDs belong to the build that observed them.
+      // A manual downgrade or reinstall must be able to fetch the same release.
+      if (saved['runningBuild'] != _runningBuild) {
+        _operations.clear();
+        if (![
+          'preparingInstall',
+          'installerLaunched',
+          'awaitingRestart',
+        ].contains(state)) {
+          _task = null;
+          _release = null;
+          await _save();
+          return;
+        }
+      }
       if (completedOutcome?['state'] == 'completed' &&
           ![
             'preparingInstall',
@@ -123,9 +176,8 @@ class AppUpdateService {
       ].contains(state)) {
         final outcome = await platform.installationResult(_directory);
         final installed =
-            normalizeUpdateVersion(platform.info['version'] as String) ==
-                release.data['version'] &&
-            platform.info['buildNumber'] == release.data['buildNumber'];
+            _matchesRunningVersion(release) &&
+            (!release.unsigned || completedOutcome?['state'] == 'completed');
         if (installed) {
           await _state('installed');
         } else if (outcome?['state'] == 'completed') {
@@ -227,7 +279,11 @@ class AppUpdateService {
               ['download', 'resume'].contains(action) &&
               previousResult is Map &&
               previousResult['taskId'] == _task?['taskId'] &&
-              ['paused', 'failed'].contains(_task?['state']);
+              [
+                'paused',
+                'failed',
+                'installationCompleted',
+              ].contains(_task?['state']);
           if (!restartDownload) {
             completer.complete(
               previousResult is Map &&
@@ -367,22 +423,60 @@ class AppUpdateService {
     }
     final url = trust.validateUrl(updateString(data, 'url'));
     final version = normalizeUpdateVersion(updateString(data, 'key', max: 128));
-    final identity = sha256
-        .convert(utf8.encode('${url.origin}${url.path}'))
-        .toString();
-    if (_task?['key'] == version &&
-        _task?['downloadIdentity'] == identity &&
-        [
-          'installed',
-          'installationCompleted',
-          'awaitingRestart',
-        ].contains(_task?['state'])) {
-      await _cleanupCurrentPackage();
-      return;
+    _checkVersion(version);
+    final expected = data.containsKey('sha256')
+        ? updateString(data, 'sha256', max: 64).toLowerCase()
+        : null;
+    if (expected != null && !RegExp(r'^[a-f0-9]{64}$').hasMatch(expected)) {
+      throw const UpdateFault('INVALID_REQUEST', 'Invalid SHA-256');
     }
-    if (trust.allowUnsignedReleases &&
-        data['signedManifest'] == null &&
-        _task != null) {
+    final urlMode =
+        data['signedManifest'] == null && trust.allowUnsignedReleases;
+    final release = urlMode
+        ? await UpdateManifest.fromUrl(
+            url,
+            version,
+            trust,
+            platform.info,
+            _highestSequence + 1,
+            expectedSha256: expected,
+          )
+        : await UpdateManifest.verify(
+            data['signedManifest'],
+            trust,
+            platform.info,
+          );
+    if (!urlMode && release.unsigned) {
+      throw const UpdateFault(
+        'INVALID_MANIFEST_SIGNATURE',
+        'Expected signed release',
+      );
+    }
+    if (!release.unsigned)
+      _checkVersion(version, release.data['buildNumber'] as int);
+    if (expected != null && release.sha256 != expected) {
+      throw const UpdateFault(
+        'PACKAGE_HASH_MISMATCH',
+        'SHA-256 conflicts with manifest',
+      );
+    }
+    final identity = sha256
+        .convert(
+          utf8.encode(
+            jsonEncode([
+              url.origin,
+              url.path,
+              version,
+              release.size,
+              if (urlMode && expected == null)
+                release.envelope['sourceEtag']
+              else
+                release.sha256,
+            ]),
+          ),
+        )
+        .toString();
+    if (urlMode && _task != null) {
       if ([
         'preparingInstall',
         'installerLaunched',
@@ -396,60 +490,54 @@ class AppUpdateService {
         await _state(
           outcome?['state'] == 'completed' ? 'installationCompleted' : 'failed',
         );
-        if (outcome?['state'] == 'completed') {
-          await _cleanupCurrentPackage();
-          if (_task?['key'] == version &&
-              (_task?['downloadIdentity'] == identity ||
-                  (_task?['downloadIdentity'] == null &&
-                      _task?['fileName'] == url.pathSegments.last)))
-            return;
-        }
+        if (outcome?['state'] == 'completed') await _cleanupCurrentPackage();
       }
-      final sameFile =
-          _task!['downloadIdentity'] == identity ||
-          (_task!['downloadIdentity'] == null &&
-              _task!['fileName'] == url.pathSegments.last);
       final sameTarget =
-          _task!['key'] == version && sameFile && _release?.unsigned == true;
+          _task!['downloadIdentity'] == identity && _release?.unsigned == true;
       if (sameTarget &&
           ['queued', 'downloading', 'verifying'].contains(_task!['state']))
         return;
+      final identified =
+          expected != null || release.envelope['sourceEtag'] != null;
       if (sameTarget &&
-          ![
-            'cancelled',
-            'installed',
-            'installationCompleted',
-          ].contains(_task!['state'])) {
-        _task!['downloadIdentity'] = identity;
+          identified &&
+          _task!['state'] == 'installed' &&
+          _matchesRunningVersion(release))
+        return;
+      if (sameTarget &&
+          (identified || _task!['state'] == 'paused') &&
+          ['paused', 'failed', 'readyToInstall'].contains(_task!['state'])) {
         await _resumeDownload(url);
         return;
       }
-      // Legacy Web callers have no cancel/replace UI. A new download request
-      // supersedes an unhanded old task; stop its worker before switching files.
       await _stopWorker();
       await _state('cancelled');
     }
-    final release =
-        data['signedManifest'] == null && trust.allowUnsignedReleases
-        ? await UpdateManifest.fromUrl(
-            url,
-            version,
-            trust,
-            platform.info,
-            _highestSequence + 1,
-          )
-        : await UpdateManifest.verify(
-            data['signedManifest'],
-            trust,
-            platform.info,
-          );
     if (version != release.data['version'])
       throw const UpdateFault(
         'INVALID_REQUEST',
         'key must match the signed target version',
       );
+    final signedIdentity = jsonEncode([
+      release.releaseId,
+      release.sha256,
+      version,
+      release.data['buildNumber'],
+    ]);
+    if (!release.unsigned &&
+        (release.sequence < _highestSequence ||
+            (release.sequence == _highestSequence &&
+                signedIdentity != _lastSignedIdentity))) {
+      throw const UpdateFault(
+        'DOWNGRADE_REJECTED',
+        'Release sequence must increase',
+      );
+    }
     final sameRelease =
         _task != null &&
+        !release.unsigned &&
+        _release?.unsigned == false &&
+        _release?.sequence == release.sequence &&
         _task!['releaseId'] == release.data['releaseId'] &&
         _task!['sha256'] == release.data['sha256'];
     if (sameRelease && ['paused', 'failed'].contains(_task!['state'])) {
@@ -458,16 +546,9 @@ class AppUpdateService {
       await _resumeDownload(url);
       return;
     }
-    if (sameRelease && !['cancelled', 'installed'].contains(_task!['state']))
+    if (sameRelease &&
+        !['cancelled', 'installationCompleted'].contains(_task!['state']))
       return;
-    final sequence = release.data['releaseSequence'] as int;
-    if (sequence < _highestSequence ||
-        (sequence == _highestSequence && !sameRelease)) {
-      throw const UpdateFault(
-        'DOWNGRADE_REJECTED',
-        'Release sequence must increase',
-      );
-    }
     if (_task != null &&
         ![
           'cancelled',
@@ -503,6 +584,8 @@ class AppUpdateService {
       ).join(),
       'releaseId': release.data['releaseId'],
       'key': version,
+      'updateEnvironment': platform.info['updateEnvironment'],
+      'updateChannel': platform.info['updateChannel'],
       'downloadIdentity': identity,
       'fileName':
           url.pathSegments.isNotEmpty &&
@@ -518,7 +601,10 @@ class AppUpdateService {
       'bytesPerSecond': null,
       'etaSeconds': null,
     };
-    _highestSequence = sequence;
+    if (!release.unsigned) {
+      _highestSequence = release.sequence;
+      _lastSignedIdentity = signedIdentity;
+    }
     await _state('queued');
     _beginDownload();
   }
@@ -687,6 +773,13 @@ class AppUpdateService {
               }
             },
           );
+          final sourceEtag = _release!.envelope['sourceEtag'];
+          if (_release!.unsigned && sourceEtag != null && _etag != sourceEtag) {
+            throw const UpdateFault(
+              'INVALID_DOWNLOAD_RESPONSE',
+              'Installer changed during download',
+            );
+          }
           break;
         } catch (error) {
           if (download.cancelled) return;
@@ -746,7 +839,9 @@ class AppUpdateService {
       );
     }
     final hash = (await sha256.bind(file.openRead()).first).toString();
-    if (_release!.unsigned && _release!.sha256 == '0' * 64) {
+    if (_release!.unsigned &&
+        _release!.envelope['pinned'] != true &&
+        _release!.sha256 == '0' * 64) {
       _release = _release!.withHash(hash);
       _task!['sha256'] = hash;
     } else if (hash != _release!.sha256) {
@@ -797,6 +892,10 @@ class AppUpdateService {
           retryable: true,
         );
       }
+      _checkVersion(
+        _release!.version,
+        _release!.unsigned ? null : _release!.data['buildNumber'] as int,
+      );
       await _state('preparingInstall');
       await _verify();
       if (await platform.isBusy())
@@ -877,7 +976,9 @@ class AppUpdateService {
 
   Future<void> _save() => store.write({
     'schemaVersion': 1, 'task': _task, 'signedManifest': _release?.envelope,
+    'runningBuild': _runningBuild,
     'highestSequence': _highestSequence,
+    'lastSignedIdentity': _lastSignedIdentity,
     'etag': _etag,
     'operations': _operations,
     // Signed URL credentials are intentionally not persisted.

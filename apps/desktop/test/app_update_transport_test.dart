@@ -9,6 +9,17 @@ import 'package:simultaneous_interpreter/src/platform/windows/native_app_update.
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('release builds isolate environments at the same executable path', () {
+    WindowsUpdatePlatform platform(String environment) => WindowsUpdatePlatform(
+      {'appMode': 'release', 'updateEnvironment': environment},
+    );
+    final prod = platform('production');
+    final dev = platform('development');
+    expect(prod.info['updateChannel'], 'stable');
+    expect(dev.info['updateChannel'], 'stable-development');
+    expect(dev.storageKey('C:/app.exe'), isNot(prod.storageKey('C:/app.exe')));
+    expect(prod.storageKey('c:/APP.exe'), prod.storageKey('C:/app.exe'));
+  });
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   tearDown(() {

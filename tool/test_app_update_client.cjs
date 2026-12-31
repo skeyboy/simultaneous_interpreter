@@ -7,8 +7,8 @@ const source = dart.match(/r'''([\s\S]*?)'''/)[1];
 async function main() {
   let receive;
   const calls = [];
-  const info = {platform:'windows',version:'1.0.0',buildNumber:1,updateChannel:'stable',capabilities:{autoInstallAfterDownload:true}};
-  let response = {hasUpdate:true,download:{url:'https://cdn.example.com/setup.exe'},signedManifest:{
+  const info = {platform:'windows',version:'1.0.0',buildNumber:1,updateChannel:'stable',updateEnvironment:'production',capabilities:{autoInstallAfterDownload:true}};
+  let response = {hasUpdate:true,download:{sha256:'a'.repeat(64),url:'https://cdn.example.com/setup.exe'},signedManifest:{
     payloadBase64:Buffer.from(JSON.stringify({version:'1.1.0'})).toString('base64')
   }};
   const task = {taskId:'task',revision:1,state:'queued',key:'1.1.0',progress:0};
@@ -21,6 +21,7 @@ async function main() {
   const context = {window,URL,Uint8Array,TextDecoder,location:{href:'https://web.example.com/interpreter'},
     atob:value=>Buffer.from(value,'base64').toString('binary'),
     fetch:async url=> {
+      assert.equal(url.searchParams.get('updateEnvironment'),'production');
       assert.equal(url.searchParams.get('platform'),'windows');
       assert.equal(url.searchParams.get('channel'),'stable');
       return {ok:true,json:async()=>response};
@@ -34,6 +35,7 @@ async function main() {
   assert.equal((await client.version()).capabilities.autoInstallAfterDownload,true);
   assert.equal(release.version,'1.1.0');
   await client.download(release,'download-once');
+  assert.equal(calls.at(-1).args[0].sha256, 'a'.repeat(64));
   assert.equal(calls.at(-1).args[0].key,'1.1.0');
   assert.equal(calls.at(-1).args[0].action,'download');
   const states = [];

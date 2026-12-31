@@ -167,7 +167,8 @@ class NativeAppUpdate {
     );
     final root = Directory(
       '${Platform.environment['LOCALAPPDATA']}/SimultaneousInterpreter/updates/'
-      '${platform.info['appMode']}/${sha256.convert(utf8.encode(Platform.resolvedExecutable.toLowerCase())).toString().substring(0, 16)}',
+      '${platform.info['appMode']}/${platform.info['updateEnvironment']}/'
+      '${platform.storageKey(Platform.resolvedExecutable)}',
     );
     service = AppUpdateService(
       platform: platform,
@@ -179,6 +180,8 @@ class NativeAppUpdate {
       'Update service ready',
       source: 'update',
       data: {
+        'updateEnvironment': platform.info['updateEnvironment'],
+        'updateChannel': platform.info['updateChannel'],
         'capabilities': service!.info['capabilities'],
         'signatureRequired': WindowsUpdatePlatform.requireSignature,
       },
@@ -198,6 +201,21 @@ class NativeAppUpdate {
           },
         );
         final error = task['error'];
+        if (error is Map) {
+          final warning = switch (error['code']) {
+            'DOWNGRADE_REJECTED' => '安装包版本低于当前版本。如需降级，请先卸载原版本。',
+            'INCOMPATIBLE_PACKAGE' => '安装包与当前应用环境不匹配，请确认下载地址。',
+            'PACKAGE_HASH_MISMATCH' => '安装包 SHA-256 或文件大小校验失败，请重新下载。',
+            _ => null,
+          };
+          if (warning != null) {
+            unawaited(
+              channel
+                  .invokeMethod<void>('warnUpdate', warning)
+                  .catchError((Object _) {}),
+            );
+          }
+        }
         if (error is Map && error['code'] == 'UNSUPPORTED_PACKAGE_TYPE') {
           unawaited(
             channel.invokeMethod<void>('warnPackage').catchError((Object _) {}),
@@ -227,14 +245,37 @@ class WindowsUpdatePlatform implements UpdatePlatform {
       .split(',')
       .where((value) => RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(value))
       .toList();
+  String storageKey(String executable) => sha256
+      .convert(
+        utf8.encode(
+          jsonEncode([
+            executable.toLowerCase(),
+            info['appMode'],
+            info['updateEnvironment'],
+            info['updateChannel'],
+            requireSignature,
+          ]),
+        ),
+      )
+      .toString()
+      .substring(0, 20);
+
+  String get _channel {
+    const configured = String.fromEnvironment(
+      'APP_UPDATE_CHANNEL',
+      defaultValue: 'stable',
+    );
+    final environment = _info['updateEnvironment'] ?? 'production';
+    return environment == 'production'
+        ? configured
+        : '$configured-$environment';
+  }
+
   @override
   UpdateJson get info => {
     ..._info,
     'packageVerificationConfigured': !requireSignature || signers.isNotEmpty,
-    'updateChannel': const String.fromEnvironment(
-      'APP_UPDATE_CHANNEL',
-      defaultValue: 'stable',
-    ),
+    'updateChannel': _channel,
   };
   @override
   bool get canInstall =>

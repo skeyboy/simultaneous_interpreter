@@ -53,7 +53,7 @@ const appUpdateWebClientScript = r'''
           ['localhost','127.0.0.1','[::1]'].includes(url.hostname))) {
         throw new Error('UNTRUSTED_CHECK_URL');
       }
-      for (const name of ['platform','osArch','processArch','version','buildNumber','appMode','packageLayout']) {
+      for (const name of ['platform','osArch','processArch','version','buildNumber','appMode','updateEnvironment','packageLayout']) {
         if (version[name] != null) url.searchParams.set(name, String(version[name]));
       }
       url.searchParams.set('channel', version.updateChannel || 'stable');
@@ -72,6 +72,8 @@ const appUpdateWebClientScript = r'''
     },
     download: (release, operationId) => command({action:'download',
       url:release.url || release.download?.url, key:release.key || release.version || release.versionNumber,
+      ...((release.sha256 ?? release.download?.sha256) != null ?
+        {sha256:release.sha256 ?? release.download.sha256} : {}),
       ...(release.signedManifest ? {signedManifest:release.signedManifest} : {}), operationId}),
     command,
     getState: () => command({action:'getState'}),

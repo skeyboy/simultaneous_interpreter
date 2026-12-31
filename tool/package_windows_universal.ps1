@@ -119,6 +119,12 @@ foreach ($payload in @($x64, $arm64)) {
 }
 if (@($webIdentities | Where-Object packageFormat -ne 'zip-v1').Count) { throw 'Universal payloads must contain ZIP Web resources. Rebuild legacy packages.' }
 if ($webIdentities[0].archiveSha256 -ne $webIdentities[1].archiveSha256) { throw 'Both architectures must contain the identical Web ZIP.' }
+$updateEnvironment = $webIdentities[0].viteMode
+if ($updateEnvironment -cnotmatch '^[a-z0-9_-]{1,60}$' -or $webIdentities[1].viteMode -cne $updateEnvironment) { throw 'Invalid or mixed update environments.' }
+foreach ($payload in @($x64, $arm64)) {
+    $marker = Get-Content -LiteralPath (Join-Path $payload.Bundle 'update-environment.txt') -Raw
+    if ($marker -cne $updateEnvironment) { throw 'Update environment differs from packaged Web mode.' }
+}
 if ($webIdentities[0].webCommit -ne $webIdentities[1].webCommit -or $webIdentities[0].resourceSha256 -ne $webIdentities[1].resourceSha256 -or $webIdentities[0].runtimeProfile -ne $webIdentities[1].runtimeProfile) {
     throw 'Both architectures must contain the same Web commit, environment and resource digest.'
 }
@@ -153,7 +159,7 @@ Add-PackageTiming $packageTimings $phaseWatch 'webview-bootstrapper'
 $arguments = @(
     "/DCompressionMethod=$compressionMethod",
     "/DAppVersion=$($x64.Version)", "/DBuildNumber=$($x64.BuildNumber)", '/DTargetArchitecture=universal',
-    "/DBuildMode=$BuildMode",
+    "/DBuildMode=$BuildMode", "/DUpdateEnvironment=$updateEnvironment",
     "/DX64SourceDir=$($x64.Bundle)", "/DArm64SourceDir=$($arm64.Bundle)",
     "/DUniversalFilesInclude=$payloadInclude",
     "/DOutputDir=$OutputDirectory", "/DPackageName=$packageName", "/DWebViewBootstrapper=$bootstrapper",

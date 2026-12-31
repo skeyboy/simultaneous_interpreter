@@ -51,7 +51,7 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 set(APP_UPDATE_WINDOWS "${CMAKE_CURRENT_SOURCE_DIR}/../../../../packages/app_update/windows")
 target_sources(${BINARY_NAME} PRIVATE "${APP_UPDATE_WINDOWS}/update_security.cpp")
 target_include_directories(${BINARY_NAME} PRIVATE "${APP_UPDATE_WINDOWS}")
-target_link_libraries(${BINARY_NAME} PRIVATE bcrypt wintrust crypt32)
+target_link_libraries(${BINARY_NAME} PRIVATE bcrypt wintrust crypt32 version)
 add_executable(update_helper WIN32
   "${APP_UPDATE_WINDOWS}/update_helper.cpp"
   "${APP_UPDATE_WINDOWS}/update_security.cpp")

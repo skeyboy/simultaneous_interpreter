@@ -64,7 +64,7 @@ class UpdateManifest {
     return UpdateManifest._(
       Map.unmodifiable(next),
       Map.unmodifiable({
-        'unsigned': true,
+        ...signed,
         'payloadBase64': base64Encode(utf8.encode(jsonEncode(next))),
       }),
     );
@@ -75,17 +75,20 @@ class UpdateManifest {
     String version,
     UpdateTrust trust,
     UpdateJson host,
-    int sequence,
-  ) async {
+    int sequence, {
+    String? expectedSha256,
+  }) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
     var address = url;
     int size = 0;
+    String? etag;
     try {
       for (var attempt = 0; attempt < 3; attempt++) {
         final request = await client.headUrl(
           trust.validateUrl(address.toString()),
         );
         request.followRedirects = false;
+        request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
         final response = await request.close().timeout(
           const Duration(seconds: 5),
         );
@@ -102,6 +105,7 @@ class UpdateManifest {
           );
         }
         size = response.contentLength;
+        etag = response.headers.value(HttpHeaders.etagHeader);
         break;
       }
     } finally {
@@ -129,7 +133,7 @@ class UpdateManifest {
       'minOsBuildArm64': 0,
       'minBridgeProtocolVersion': 1,
       'sizeBytes': size,
-      'sha256': '0' * 64,
+      'sha256': expectedSha256 ?? '0' * 64,
       'expiresAt': DateTime.now()
           .toUtc()
           .add(const Duration(days: 30))
@@ -138,6 +142,8 @@ class UpdateManifest {
     return verify(
       {
         'unsigned': true,
+        if (etag != null && !etag.startsWith('W/')) 'sourceEtag': etag,
+        if (expectedSha256 != null) 'pinned': true,
         'payloadBase64': base64Encode(utf8.encode(jsonEncode(data))),
       },
       trust,

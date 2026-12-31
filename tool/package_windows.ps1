@@ -151,6 +151,9 @@ $bundle = Join-Path $stage $packageName
 Assert-PackageWebPaths -WebDirectory $webResources -Bundle $bundle -BuildMode $BuildMode
 New-Item -ItemType Directory -Force -Path $bundle, $OutputDirectory | Out-Null
 foreach ($item in (Get-ChildItem -LiteralPath $release)) { Copy-Item -LiteralPath $item.FullName -Destination $bundle -Recurse }
+$updateEnvironment = $webIdentity.viteMode
+if ($updateEnvironment -cnotmatch '^[a-z0-9_-]{1,60}$') { throw 'Invalid update environment.' }
+[IO.File]::WriteAllText((Join-Path $bundle 'update-environment.txt'), $updateEnvironment, [Text.Encoding]::ASCII)
 Write-WindowsStartupConfig $bundle $StartupUrl
 @{version = $version; buildNumber = $buildNumber; architecture = $Architecture; buildMode = $BuildMode; webMode = $webIdentity.viteMode; webCommit = $webIdentity.webCommit; webResourceSha256 = $webIdentity.resourceSha256; webArchiveSha256 = $webIdentity.archiveSha256} |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $bundle 'package-version.json') -Encoding utf8
@@ -195,7 +198,7 @@ if (-not $PortableOnly) {
     }
     $installerScript = Join-Path $PSScriptRoot 'windows/installer.iss'
     $compressionMethod = if ($Compression -eq 'fast') { 'lzma2/fast' } else { 'lzma2/ultra64' }
-    $installerArguments = @("/DCompressionMethod=$compressionMethod", "/DAppVersion=$version", "/DBuildNumber=$buildNumber", "/DBuildMode=$BuildMode", "/DTargetArchitecture=$Architecture", "/DSourceDir=$bundle", "/DOutputDir=$OutputDirectory", "/DPackageName=$packageName", "/DWebViewBootstrapper=$bootstrapper", $installerScript)
+    $installerArguments = @("/DCompressionMethod=$compressionMethod", "/DAppVersion=$version", "/DBuildNumber=$buildNumber", "/DBuildMode=$BuildMode", "/DUpdateEnvironment=$updateEnvironment", "/DTargetArchitecture=$Architecture", "/DSourceDir=$bundle", "/DOutputDir=$OutputDirectory", "/DPackageName=$packageName", "/DWebViewBootstrapper=$bootstrapper", $installerScript)
     Invoke-PackageInstaller -Compiler $IsccPath -Arguments $installerArguments -LogPath (Join-Path $OutputDirectory "$packageName.inno.log")
     Add-PackageTiming $packageTimings $phaseWatch 'inno-setup'
     $installer = Join-Path $OutputDirectory "$packageName-setup.exe"

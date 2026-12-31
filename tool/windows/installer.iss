@@ -5,6 +5,14 @@
 #ifndef BuildMode
   #define BuildMode "release"
 #endif
+#ifndef UpdateEnvironment
+  #define UpdateEnvironment "production"
+#endif
+#if UpdateEnvironment == "production"
+  #define EnvironmentSuffix ""
+#else
+  #define EnvironmentSuffix "-" + UpdateEnvironment
+#endif
 #if BuildMode == "debug"
   #define ProductMetadataTitle "Simultaneous Interpreter Debug"
   #define ProductFolder "SimultaneousInterpreterDebug"
@@ -37,14 +45,14 @@
 #endif
 
 [Setup]
-AppId={{{#ProductAppId}}
+AppId={{{#ProductAppId}}{#EnvironmentSuffix}
 AppName={code:LocalizedProductTitle}
 AppVersion={#AppVersion}
 AppVerName={code:LocalizedProductTitle} {#AppVersion} ({#BuildMode})
 VersionInfoVersion={#AppVersion}.{#BuildNumber}
 VersionInfoDescription={#ProductMetadataTitle} Setup
-VersionInfoProductName={#ProductMetadataTitle}
-DefaultDirName={localappdata}\Programs\{#ProductFolder}
+VersionInfoProductName={#ProductMetadataTitle} [{#UpdateEnvironment}]
+DefaultDirName={localappdata}\Programs\{#ProductFolder}{#EnvironmentSuffix}
 DefaultGroupName={code:LocalizedProductTitle}
 UninstallDisplayName={code:LocalizedProductTitle} {#AppVersion} ({#BuildMode})
 DisableProgramGroupPage=yes
@@ -129,6 +137,9 @@ begin
 #if BuildMode == "debug"
   Result := Result + ' Debug';
 #endif
+#if UpdateEnvironment != "production"
+  Result := Result + ' ({#UpdateEnvironment})';
+#endif
 end;
 
 procedure RemoveOldShortcut(Directory, Title: String);
@@ -167,6 +178,9 @@ begin
 #if BuildMode == "debug"
     Titles[I] := Titles[I] + ' Debug';
 #endif
+#if UpdateEnvironment != "production"
+    Titles[I] := Titles[I] + ' ({#UpdateEnvironment})';
+#endif
     RemoveOldShortcut(ExpandConstant('{autodesktop}'), Titles[I]);
     RemoveOldShortcut(ExpandConstant('{autoprograms}'), Titles[I]);
   end;
@@ -184,16 +198,68 @@ begin
   if IsArm64 then Result := 'arm64' else Result := 'x64';
 end;
 
+#endif
+
+function CheckInstalledFile(Directory: String): String;
+var
+  FileName: String;
+  Existing, Target: Int64;
+  Environment: AnsiString;
+begin
+  Result := '';
+  FileName := AddBackslash(Directory) + 'simultaneous_interpreter.exe';
+  if not FileExists(FileName) then exit;
+  if LoadStringFromFile(AddBackslash(Directory) + 'update-environment.txt', Environment) then begin
+    if Trim(String(Environment)) <> '{#UpdateEnvironment}' then begin
+      Result := '安装目录属于其他环境，请使用对应环境的安装包或选择空目录。';
+      exit;
+    end;
+  end else if '{#UpdateEnvironment}' <> 'production' then begin
+    Result := '旧版安装目录没有环境标识，请使用独立的安装目录。';
+    exit;
+  end;
+  if not GetPackedVersion(FileName, Existing) or
+     not StrToVersion('{#AppVersion}.{#BuildNumber}', Target) then begin
+    Result := '无法读取版本信息。请先卸载原版本，再重新安装。';
+    exit;
+  end;
+  if ComparePackedVersion(Existing, Target) > 0 then
+    Result := '已安装版本 ' + VersionToStr(Existing) + ' 高于安装包版本 ' +
+      VersionToStr(Target) + '，无法直接降级。请先在 Windows 设置的“已安装的应用”中卸载原版本，再运行此安装包。';
+end;
+
+function CheckInstallDirectory(Directory: String): String;
+begin
+  Result := CheckInstalledFile(Directory);
+  if Result = '' then Result := CheckInstalledFile(AddBackslash(Directory) + 'bin\x64');
+  if Result = '' then Result := CheckInstalledFile(AddBackslash(Directory) + 'bin\arm64');
+end;
+
 function InitializeSetup: Boolean;
 var
+  Directory, Reason: String;
   WindowsVersion: TWindowsVersion;
 begin
+  Result := False;
+#if TargetArchitecture == "universal"
   GetWindowsVersionEx(WindowsVersion);
-  Result := not IsArm64 or (WindowsVersion.Build >= 22000);
-  if not Result then
-    MsgBox('The ARM64 version requires Windows 11 or newer.', mbError, MB_OK);
-end;
+  if IsArm64 and (WindowsVersion.Build < 22000) then begin
+    SuppressibleMsgBox('The ARM64 version requires Windows 11 or newer.', mbError, MB_OK, IDOK);
+    exit;
+  end;
 #endif
+  if RegQueryStringValue(HKCU64,
+       'Software\Microsoft\Windows\CurrentVersion\Uninstall\{{#ProductAppId}}{#EnvironmentSuffix}_is1',
+       'InstallLocation', Directory) and (Directory <> '') then begin
+    Reason := CheckInstallDirectory(Directory);
+    if Reason <> '' then begin
+      Log('Update blocked: ' + Reason);
+      SuppressibleMsgBox(Reason, mbError, MB_OK, IDOK);
+      exit;
+    end;
+  end;
+  Result := True;
+end;
 
 function HasWebView2: Boolean;
 var
@@ -210,7 +276,11 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
 begin
-  Result := '';
+  Result := CheckInstallDirectory(ExpandConstant('{app}'));
+  if Result <> '' then begin
+    Log('Update blocked: ' + Result);
+    exit;
+  end;
   if not HasWebView2 then begin
     ExtractTemporaryFile('MicrosoftEdgeWebview2Setup.exe');
     if not Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe'), '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
