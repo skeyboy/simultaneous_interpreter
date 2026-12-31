@@ -7,6 +7,11 @@ on:
     types: [published]
   workflow_dispatch:
     inputs:
+      verify_update_runs:
+        description: 'Test existing universal installers instead of building (low prod,high prod,dev run IDs)'
+        required: false
+        default: ''
+        type: string
       release_version:
         description: 'Release version, e.g. 1.2.3 or v1.2.3 (empty uses pubspec)'
         required: false
@@ -33,7 +38,46 @@ on:
         default: ''
         type: string
 jobs:
+  verify-update-packages:
+    if: inputs.verify_update_runs != ''
+    runs-on: windows-2022
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download three successful builds from this branch
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_IDS: ${{ inputs.verify_update_runs }}
+        run: |
+          if ($env:RUN_IDS -notmatch '^\d+,\d+,\d+$') { throw 'Expected three comma-separated run IDs' }
+          $ids = $env:RUN_IDS.Split(',')
+          $commit = $null
+          $slots = 'low','high','dev'
+          for ($i = 0; $i -lt $slots.Length; $i++) {
+            $slot = $slots[$i]
+            $id = $ids[$i]
+            $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$id" | ConvertFrom-Json
+            if ($run.conclusion -ne 'success' -or $run.path -ne '.github/workflows/windows.yml' -or
+                $run.event -ne 'workflow_dispatch' -or $run.head_branch -ne $env:GITHUB_REF_NAME -or
+                $run.head_repository.full_name -ne $env:GITHUB_REPOSITORY -or ($commit -and $run.head_sha -ne $commit)) {
+              throw "Expected successful Windows builds of one commit on this branch: $id"
+            }
+            $commit = $run.head_sha
+            gh run download $id --name simultaneous-interpreter-windows-universal --dir "build/update-check/$slot"
+            if ($LASTEXITCODE) { throw "Download failed for $id" }
+          }
+      - name: Install, upgrade, block downgrade, uninstall, reinstall and upgrade again
+        shell: pwsh
+        env:
+          INSTALL_TEST_HOST: ${{ runner.environment }}
+        run: ./tool/test_windows_update_packages.ps1 -Root "$env:GITHUB_WORKSPACE/build/update-check"
   installer-regression:
+    if: "!inputs.verify_update_runs"
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +85,7 @@ jobs:
         shell: pwsh
         run: ./tool/test_windows_update_installer.ps1
   web:
+    if: "!inputs.verify_update_runs"
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -102,6 +147,7 @@ jobs:
           path: build/package-preflight/
           if-no-files-found: ignore
   version:
+    if: "!inputs.verify_update_runs"
     runs-on: windows-2022
     outputs:
       version: ${{ steps.version.outputs.version }}

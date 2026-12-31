@@ -7,13 +7,27 @@ Windows 应用更新模块，位于 packages/app_update。当前按 Web 的既�
 ```js
 await window.flutter_inappwebview.callHandler('appUpdate', {
   url: 'https://cdn.pnutsai.com/download/app/interpreter-pnuts.exe',
-  key: '2.3.2'
+  key: '2.3.11',
+  // sha256: '…'  可选，填入本次安装包 .sha256 文件中的摘要
 });
 ```
 
 缺省 action 表示 download；不要求公钥、signedManifest、安装器证书指纹，也没有额外的更新页面来源白名单。URL 沿用 Web 传入值，不替换扩展名，不把 APK 改名伪装成 Windows 安装器。
 
-下载阶段只写入原始文件并统计字节进度，文件名保留 URL 中的合法名称。下载完毕后，安装阶段才检查是否为 Windows EXE 文件；APK、其他不支持的扩展名或非 Windows 可执行内容会通过原生警告弹窗和 appUpdateStatus.error 提示，不执行安装。缓存的本地摘要仅用于防止下载后的文件被替换，不需要服务端提供哈希。
+下载阶段只写入原始文件并统计字节进度，文件名保留 URL 中的合法名称。下载完毕后，安装阶段才检查是否为 Windows EXE 文件；APK、其他不支持的扩展名或非 Windows 可执行内容会通过原生警告弹窗和 appUpdateStatus.error 提示，不执行安装。网页提供 `sha256` 时，使用 64 位十六进制摘要，大小写均可。下载完成后及安装交接前核对文件大小与 SHA-256，摘要不符返回 `PACKAGE_HASH_MISMATCH`。签名清单与外部摘要必须一致。缺少摘要时仍计算本地 SHA-256，用于后续复核。摘要只能检查内容是否一致，发布者身份验证见下方严格签名模式。
+
+## 环境隔离和版本处理
+
+打包使用 Web 产物的 `viteMode`，不根据 Git 分支或 Flutter Release 推断生产环境。生产版保留原 AppId、目录、快捷方式和默认更新通道 `stable`。例如开发环境的 Release 包会使用独立的 `-development` 注册表项和安装目录、带环境名的快捷方式及 `stable-development` 通道。应用通过 `getFlutterVersion` 返回 `updateEnvironment` 和 `updateChannel`。服务端需要按环境分发对应的安装包，同一个固定 CDN 地址不能自动提供两种环境的安装包。
+
+任务按环境、构建模式、更新通道、签名策略和可执行文件路径隔离。不继承历史共用目录中的下载、最高序号和操作记录。相同网址与版本重发时，优先按预期 SHA-256 区分内容。只有 url/key 的旧请求会重新获取文件大小和强 ETag，缺少可用标识时允许重新下载。运行版本或构建号变化后，不沿用旧完成任务及操作记录。只有安装器完成且实际版本匹配的 URL 任务才记录为 installed。
+
+应用在交接前核对安装包的 Windows 产品名、环境和四段版本。旧安装包没有环境标识，不能从新版应用内发起安装。新安装向导在启动和写入前检查已注册目录和实际选择目录，比较 major.minor.patch.build，允许同版修复，拦截低版本覆盖。确需降级时先卸载该环境的应用，再安装低版本。旧安装向导本身没有这项检查，无法追溯阻止用户直接运行旧包。无环境标识的旧安装目录只允许生产版按原路径升级，旧测试版和生产版共用了目录时建议先卸载旧测试版。
+
+### Windows 回归
+
+`tool/test_windows_update_installer.ps1` 用独立标识编译小型测试安装包，验证版本比较、目录和环境隔离。完整安装验证在 GitHub 托管的临时 x64 机器上执行。手动运行 Windows validation，填写 `verify_update_runs`，依次提供同一分支同一提交上成功构建的生产低版、生产高版、开发版三个运行 ID，以逗号分隔。该模式只下载和验证这些 universal 包，不另行打包或发布。
+
 
 ## 自动更新流程图
 
@@ -84,7 +98,7 @@ Debug 允许启动更新安装器进行流程测试；安装器安装到其自�
 
 安装器使用 /APPUPDATE=1 /NORESTART /NORESTARTAPPLICATIONS /RESTARTEXITCODE=3010 及任务日志路径；helper 负责重启，安装器自身不重复启动应用。用户配置与 WebView 数据位于安装目录之外。
 
-任务文件位于 %LOCALAPPDATA%/SimultaneousInterpreter/updates/<appMode>/<安装路径摘要>/，包含状态、result.json 和 install.log；短期 URL token 不落盘。已就绪任务重启后重验文件并自动继续，安装器取消的任务保留原因等待主动重试。尚无历史缓存自动清理策略，可显式 cancel 当前任务。
+任务文件位于 %LOCALAPPDATA%/SimultaneousInterpreter/updates/<appMode>/<updateEnvironment>/<安装路径与通道等信息的摘要>/，包含状态、result.json 和 install.log；短期 URL token 不落盘。已就绪任务重启后重验文件并自动继续，安装器取消的任务保留原因等待主动重试。尚无历史缓存自动清理策略，可显式 cancel 当前任务。
 
 目前仍采用保守业务忙碌门禁：关闭其他业务副窗口，并在结束麦克风业务后刷新/关闭持有授权的文档。其他实例仍占用安装目录时拒绝安装。Release 安装版支持同布局全量更新，差分更新、其他平台和跨布局迁移未实现。
 
